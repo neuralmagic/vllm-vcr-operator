@@ -16,9 +16,13 @@
 #      device, mounts no NVIDIA runtime, and drops every capability.
 #   3. A fail-closed Pod admission webhook is cluster-wide risk on a shared
 #      cluster: if the operator is down, every Pod creation fails. With
-#      --admission-namespaces the registrations are scoped to namespaces carrying
-#      the label vcr.opendatahub-io/admission=enabled, and this script labels the
-#      given namespaces. Use it whenever the cluster is not dedicated to tests.
+#      --admission-namespaces the namespaced registrations (the Pod mutator and
+#      the VcrGpuProfile validator) are scoped to namespaces carrying the label
+#      vcr.opendatahub-io/admission=enabled, and this script labels the given
+#      namespaces. The cluster-scoped VcrGpuCluster validator stays cluster-wide:
+#      a namespaceSelector cannot match a cluster-scoped object, so scoping it
+#      would disable the validation instead of narrowing it. Use the flag whenever
+#      the cluster is not dedicated to tests.
 #
 # Usage:
 #   hack/openshift-install.sh [--device-plugin-scc SCC] [--admission-namespaces NS[,NS...]]
@@ -29,8 +33,10 @@
 #   --device-plugin-scc SCC   SCC bound to the device-plugin ServiceAccount
 #                             (default: privileged; SELinux forbids a narrower SCC
 #                             from connecting to kubelet's socket)
-#   --admission-namespaces    comma-separated namespaces the Pod webhooks admit;
-#                             omit to keep the shipped cluster-wide registrations
+#   --admission-namespaces    comma-separated namespaces whose Pods and VcrGpuProfile
+#                             selections are admitted; omit to keep the shipped
+#                             cluster-wide registrations. The VcrGpuCluster validator
+#                             is cluster scoped and is never narrowed.
 #   --operator-image REF      manager image (default: built image reference)
 #   --device-plugin-image REF device-plugin image (default: built reference)
 #   --frontend-image REF      Python vLLM frontend image (default: built reference)
@@ -54,7 +60,16 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
+# The namespace-scoping helper is sourced rather than inlined so that
+# hack/admissionscope can exercise it without a cluster.
+# shellcheck source=hack/lib/scope-admission.sh
+source "$ROOT/hack/lib/scope-admission.sh"
+
 namespace="vllm-vcr-operator-system"
+# The label a namespace must carry to be admitted when --admission-namespaces is
+# used, and the namespace the scoping helper keeps excluded (docs/openshift.md).
+ADMISSION_LABEL_KEY="vcr.opendatahub-io/admission"
+OPERATOR_NAMESPACE="$namespace"
 scc="privileged"
 admission_namespaces=""
 operator_image=""
@@ -65,7 +80,7 @@ skip_scc=false
 delete=false
 assume_yes=false
 
-usage() { sed -n '2,52p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,56p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -276,17 +291,22 @@ hack/install.sh --no-cert-manager --overlay "$overlay_root/config/openshift-inst
 
 # 5. Optional admission scoping for shared clusters: only labelled namespaces are
 #    admitted, so a stopped operator cannot block the rest of the cluster.
+#
+#    Only the namespaced webhooks are scoped. The VcrGpuCluster validator is
+#    cluster scoped and is deliberately left cluster-wide: a namespaceSelector can
+#    never match a cluster-scoped resource, so scoping it would remove the
+#    capacity and transition validation it exists for. The helper derives which
+#    entries are namespaced from the installed object.
 if [[ -n "$admission_namespaces" ]]; then
   echo "scoping the Pod admission webhooks to labelled namespaces"
   for ns in ${admission_namespaces//,/ }; do
     "${kube[@]}" create namespace "$ns" --dry-run=client -o yaml | "${kube[@]}" apply -f - >/dev/null
-    "${kube[@]}" label namespace "$ns" vcr.opendatahub-io/admission=enabled --overwrite >/dev/null
+    "${kube[@]}" label namespace "$ns" "$ADMISSION_LABEL_KEY=enabled" --overwrite >/dev/null
   done
-  scope_patch='[{"op":"replace","path":"/webhooks/0/namespaceSelector","value":{"matchLabels":{"vcr.opendatahub-io/admission":"enabled"}}}]'
-  for cfg in mutatingwebhookconfiguration/vllm-vcr-operator-mutating-webhook \
-    validatingwebhookconfiguration/vllm-vcr-operator-validating-webhook; do
-    "${kube[@]}" patch "$cfg" --type=json -p "$scope_patch" >/dev/null
-  done
+  scope_webhooks_to_labelled_namespaces \
+    mutatingwebhookconfiguration/vllm-vcr-operator-mutating-webhook "${kube[@]}"
+  scope_webhooks_to_labelled_namespaces \
+    validatingwebhookconfiguration/vllm-vcr-operator-validating-webhook "${kube[@]}"
 fi
 
 echo

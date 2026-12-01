@@ -159,13 +159,17 @@ runtime injects those downward-API variables so the placeholders actually expand
 - No cert-manager: the install script issues a self-signed serving cert, creates
   the Secret, and installs with `install.sh --no-cert-manager`.
 - Because a fail-closed Pod webhook is cluster-wide risk, admission can be scoped
-  to namespaces labelled `vcr.opendatahub-io/admission=enabled`.
+  to namespaces labelled `vcr.opendatahub-io/admission=enabled`
+  (`hack/openshift-install.sh --admission-namespaces`). Only the namespaced
+  webhooks are scoped: the cluster-scoped `VcrGpuCluster` validator stays
+  cluster-wide, because a `namespaceSelector` never matches a cluster-scoped
+  object and would silently disable it.
 
 ## What was actually verified
 
 | Surface | Evidence |
 | --- | --- |
-| Admission, profiles, singleton | envtest suite (11 tests) against a real API server |
+| Admission, profiles, singleton | envtest suite (14 tests) against a real API server |
 | Scheduling, allocation, exhaustion, plugin restart, readiness | kind suite, and the same checks on OpenShift |
 | Real stack | official CPU vLLM 0.33 frontend + published `vllm-vcr` 0.2.5 + mock profile: Pod Ready with 0 restarts, `/v1/models`, chat completions, streaming, 389 `vllm:*` series |
 | llm-d routing | real EPP from llm-d-router's chart discovered both pods, subscribed to their KV publishers, and routed by prefix locality (new prefix → uncached pod, repeats → cached pod) |
