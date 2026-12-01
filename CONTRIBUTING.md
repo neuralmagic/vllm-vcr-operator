@@ -40,6 +40,11 @@ Bugs found in production paths get a regression test that fails before the fix.
   suite, generated-file drift, the manifest and documentation checks, and the
   sign-off check below. The three container images the release publishes are built
   too (no push), so a broken Dockerfile is found at the change that broke it.
+- One approval from a code owner is required, and the branch must be up to date
+  with `main`. Owners are listed in [`.github/CODEOWNERS`](.github/CODEOWNERS)
+  (`@acardace`, `@wseaton`); the "pre-submit gate" ruleset enforces the review and
+  the seven CI jobs together, with no bypass actors, so a green run alone does not
+  merge a change.
 - `.github/workflows/cluster-e2e.yaml` runs the kind acceptance suite
   (`make test-cluster`). It is opt-in because it starts a cluster and builds six
   images: add the `test/cluster` label to the pull request, or dispatch the workflow
