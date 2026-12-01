@@ -456,11 +456,12 @@ func TestHungHealthEndpointDoesNotStallOtherProbesOrShutdown(t *testing.T) {
 	})
 	before := backend.Hits()
 	// The hung request stays outstanding until the test releases it, so a control
-	// API loop queueing behind it would never advance; waiting for one increment
-	// therefore still detects the defect, without depending on how promptly the
-	// runner schedules a 100ms ticker.
-	waitUntil(t, "a control API probe behind the hung frontend request", 2*time.Second, func() bool {
-		return backend.Hits() > before
+	// API loop that queues behind it advances at most once per probe timeout (1s).
+	// Requiring three further probes within 1.5s therefore still detects the defect
+	// — the ticks themselves are 100ms of work — without depending on how promptly
+	// a loaded runner schedules one ticker.
+	waitUntil(t, "three control API probes while the frontend request hangs", 1500*time.Millisecond, func() bool {
+		return backend.Hits() >= before+3
 	})
 
 	start := time.Now()
