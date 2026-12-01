@@ -619,8 +619,12 @@ matches them exactly. Details that matter when writing a workload or adding a ro
   `--pooler-config`, `--hf-overrides`, and `--limit-mm-per-prompt` take JSON
   objects. They are decoded into typed settings so their fields can be validated
   individually; an unknown field inside them is a rejection that names the field.
-- **Booleans resolve only affirmatively** (see *Known gaps*): `--enable-prefix-caching`
-  parses; `--no-enable-prefix-caching` is an unknown flag.
+- **Both spellings of a boolean resolve.** `--enable-prefix-caching` is an explicit
+  true and `--no-enable-prefix-caching` (or the release's `--disable-prefix-caching`
+  alias) an explicit false attributed to the setting's canonical name; a command line
+  naming both resolves the way vLLM 0.33.0's argparse does, last occurrence wins. A
+  negation whose positive counterpart the operator does not model (`--no-use-tqdm`)
+  stays an unknown-flag rejection (see *Known gaps*).
 - **Defaults are not requests.** A setting the workload did not set never triggers
   a policy decision, even when vLLM has a default for it. A default that the
   simulator must know (maximum model length, sequence caps) is resolved from the
