@@ -187,6 +187,19 @@ func fileExists(path string) bool {
 	return err == nil
 }
 
+// waitUntil waits for condition to hold, failing the test when it does not within
+// the deadline. The caller owns whatever state condition reads.
+func waitUntil(t *testing.T, what string, within time.Duration, condition func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(within)
+	for !condition() {
+		if time.Now().After(deadline) {
+			t.Fatalf("%s did not happen within %s", what, within)
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
+}
+
 func waitNoFile(t *testing.T, path string, within time.Duration) {
 	t.Helper()
 	deadline := time.Now().Add(within)
@@ -433,15 +446,22 @@ func TestHungHealthEndpointDoesNotStallOtherProbesOrShutdown(t *testing.T) {
 
 	// A hung request must not stop the poll loops: the control API keeps being
 	// probed while the frontend request is still outstanding.
-	if frontendHits.Load() == 0 {
-		t.Fatal("the hung frontend endpoint never received a probe")
-	}
+	//
+	// The first probe is issued when the loop starts, but readyz can answer before
+	// that request has reached the endpoint — on a loaded runner the loop goroutine
+	// may not have been scheduled yet — so wait for the hung request to be in flight
+	// before timing the loop that must not queue behind it.
+	waitUntil(t, "the hung frontend endpoint to receive a probe", 10*time.Second, func() bool {
+		return frontendHits.Load() > 0
+	})
 	before := backend.Hits()
-	time.Sleep(200 * time.Millisecond)
-	if backend.Hits() <= before {
-		t.Fatalf("control API probes stalled behind the hung frontend endpoint: %d hits before, %d after 200ms",
-			before, backend.Hits())
-	}
+	// The hung request stays outstanding until the test releases it, so a control
+	// API loop queueing behind it would never advance; waiting for one increment
+	// therefore still detects the defect, without depending on how promptly the
+	// runner schedules a 100ms ticker.
+	waitUntil(t, "a control API probe behind the hung frontend request", 2*time.Second, func() bool {
+		return backend.Hits() > before
+	})
 
 	start := time.Now()
 	cancel()
