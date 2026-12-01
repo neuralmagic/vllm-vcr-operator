@@ -43,8 +43,12 @@ Bugs found in production paths get a regression test that fails before the fix.
 - One approval from a code owner is required, and the branch must be up to date
   with `main`. Owners are listed in [`.github/CODEOWNERS`](.github/CODEOWNERS)
   (`@acardace`, `@wseaton`); the "pre-submit gate" ruleset enforces the review and
-  the seven CI jobs together, with no bypass actors, so a green run alone does not
-  merge a change.
+  the seven CI jobs together, so a green run alone does not merge a change.
+  Repository admins can bypass both rules for an emergency push — a broken workflow
+  would otherwise lock `main` — and a bypassed push says why in its commit message,
+  with `main` back to green before the next change lands.
+- A pushed `v*` tag is immutable: the "release tags are immutable" ruleset refuses
+  to delete or move one, except for a repository admin recovering from a bad tag.
 - `.github/workflows/cluster-e2e.yaml` runs the kind acceptance suite
   (`make test-cluster`). It is opt-in because it starts a cluster and builds six
   images: add the `test/cluster` label to the pull request, or dispatch the workflow
