@@ -78,14 +78,6 @@ name or command that a GPU-requesting setup step is really GPU-free is exactly t
 approximation the settings policy refuses. Setup steps that request no device are
 preserved unchanged.
 
-### Booleans resolve only in their affirmative spelling
-
-The vLLM resolver accepts the affirmative form of boolean flags, so an explicit
-negative such as `--no-enable-prefix-caching` is rejected as an unknown flag
-before the settings policy runs. A workload therefore cannot currently ask for the
-opposite cache mode; it is rejected rather than served in the wrong mode. See
-`docs/settings-policy.md` ("Known gaps").
-
 ### Unmatched replay is silent
 
 Both replay modes fall back to the simulator's seeded random tokens for requests
