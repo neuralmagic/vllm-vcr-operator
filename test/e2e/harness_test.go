@@ -462,27 +462,34 @@ func (h *harness) getEnvironment(t *testing.T) *vcrv1alpha1.VcrGpuCluster {
 
 // setProfiles replaces spec.profiles for the duration of one test and restores
 // the baseline when the test finishes.
-//
-// The environment is a singleton, so a test that needs a different catalog must
-// put it back; the restore waits for the baseline catalog to be published again
-// before the test is released.
 func (h *harness) setProfiles(t *testing.T, sources ...vcrv1alpha1.ProfileSource) {
 	t.Helper()
-	h.updateProfiles(t, sources...)
-	t.Cleanup(func() {
-		h.updateProfiles(t, vcrv1alpha1.ProfileSource{Image: goodProfileImage})
-		h.waitForProfiles(t, goodProfileImage)
+	h.setEnvironmentSpec(t, func(spec *vcrv1alpha1.VcrGpuClusterSpec) {
+		spec.Profiles = sources
 	})
 }
 
-// updateProfiles writes spec.profiles and waits for the reconciler to observe it.
-func (h *harness) updateProfiles(t *testing.T, sources ...vcrv1alpha1.ProfileSource) {
+// setEnvironmentSpec applies mutate to the singleton configuration's spec and puts
+// the baseline spec back when the test finishes.
+//
+// The environment is a singleton, so a test that changes the catalog or the pull
+// credentials must restore them: the restore waits for the baseline catalog to be
+// published again before the test is released.
+func (h *harness) setEnvironmentSpec(t *testing.T, mutate func(*vcrv1alpha1.VcrGpuClusterSpec)) {
 	t.Helper()
 	env := h.getEnvironment(t)
-	env.Spec.Profiles = sources
+	mutate(&env.Spec)
 	if err := h.client.Update(helperContext(t), env); err != nil {
-		t.Fatalf("update VcrGpuCluster profiles: %v", err)
+		t.Fatalf("update the VcrGpuCluster spec: %v", err)
 	}
+	t.Cleanup(func() {
+		baseline := h.getEnvironment(t)
+		baseline.Spec = baselineEnvironment().Spec
+		if err := h.client.Update(helperContext(t), baseline); err != nil {
+			t.Errorf("restore the baseline VcrGpuCluster spec: %v", err)
+		}
+		h.waitForProfiles(t, goodProfileImage)
+	})
 }
 
 // waitForProfiles waits until a status entry for image is published.
@@ -657,7 +664,8 @@ func (f *fakeRegistry) resolve(_ context.Context, ref string) (registry.Resolved
 	return resolved, nil
 }
 
-// lastOptions returns the most recent resolver options.
+// lastOptions returns the most recent resolver options: reconciliation builds one
+// resolver per profile image, each with that image's credential callback.
 func (f *fakeRegistry) lastOptions() registry.Options {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -665,19 +673,6 @@ func (f *fakeRegistry) lastOptions() registry.Options {
 		return registry.Options{}
 	}
 	return f.options[len(f.options)-1]
-}
-
-// hasCredentials reports whether any resolver was built with a credential
-// callback: reconciliation only does that when pull Secrets are configured.
-func (f *fakeRegistry) hasCredentials() bool {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	for _, opts := range f.options {
-		if opts.Credentials != nil {
-			return true
-		}
-	}
-	return false
 }
 
 // pinnedReference renders the digest-pinned form of a reference.
