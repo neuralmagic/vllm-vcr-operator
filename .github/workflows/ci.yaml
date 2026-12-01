@@ -148,15 +148,11 @@ jobs:
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
       - name: envtest suite
         # The suite needs a real API server and the real webhook certificates, which
-        # setup-envtest provides. test/e2e lands with its own ticket; until then this
-        # job proves the rest of the pipeline is green instead of failing on a
-        # missing package.
-        run: |
-          if [ -d test/e2e ]; then
-            make test-e2e
-          else
-            echo "test/e2e does not exist yet: envtest suite skipped"
-          fi
+        # setup-envtest provides. It asserts admission, provenance annotations, the
+        # profile catalog with its pull credentials, and the singleton rule against
+        # that API server, so it is not optional: `make test-e2e` fails rather than
+        # skipping when the assets are missing.
+        run: make test-e2e
 
   manifests:
     name: manifests

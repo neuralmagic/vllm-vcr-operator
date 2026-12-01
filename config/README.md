@@ -131,8 +131,12 @@ values; that is the reason cert-manager is the documented default.
 
 | Registration | Path | Scope | Policy |
 | --- | --- | --- | --- |
-| `vllm-vcr-operator-mutating-webhook` (`pod-mutator.vcr.opendatahub-io`) | `/mutate-v1-pod` | Pods, `CREATE` | `failurePolicy: Fail`, `sideEffects: None`, `matchPolicy: Equivalent`, `admissionReviewVersions: [v1]` |
+| `vllm-vcr-operator-mutating-webhook` (`pod-mutator.vcr.opendatahub-io`) | `/mutate-v1-pod` | Pods, `CREATE` | `failurePolicy: Fail`, `sideEffects: NoneOnDryRun`, `matchPolicy: Equivalent`, `admissionReviewVersions: [v1]` |
 | `vllm-vcr-operator-validating-webhook` (`vcrgpucluster-validator.vcr.opendatahub-io`) | `/validate-vcr-opendatahub-io-v1alpha1-vcrgpucluster` | `vcrgpuclusters`, `CREATE`/`UPDATE` | `failurePolicy: Fail`, `sideEffects: None`, `matchPolicy: Equivalent`, `admissionReviewVersions: [v1]` |
+
+The mutating registration is `NoneOnDryRun` rather than `None` because a
+non-dry-run admission also projects the profile pull Secret into the workload
+namespace; a dry-run request writes nothing.
 
 The paths must match the constants `internal/webhook` registers. The mutating
 registration excludes the operator namespace

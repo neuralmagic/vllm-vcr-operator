@@ -125,14 +125,29 @@ func runPlugin(t *testing.T, p *Plugin) *pluginRun {
 	return run
 }
 
+// socketPathLimit is the length a filesystem path bound as a unix socket may
+// reach. Linux allows 108 bytes in sockaddr_un.sun_path including the trailing
+// NUL; the margin keeps the assertion true on platforms with a smaller limit.
+const socketPathLimit = 100
+
 // testPaths builds a socket directory plus a kubelet socket file outside it,
-// mirroring the real layout while keeping every path inside t.TempDir().
+// mirroring the real layout while keeping every path inside one temporary
+// directory.
+//
+// The socket path has to fit a unix socket address: a deep TMPDIR (a per-user
+// cache directory, for instance) overflows sockaddr_un and every bind fails with
+// "invalid argument", which looks like a plugin bug and is not one. So the
+// temporary directory is only used while the resulting socket path is short
+// enough, and a short base is used otherwise.
 func testPaths(t *testing.T) (socketDir, kubeletSocket, countFile string) {
 	t.Helper()
-	root := t.TempDir()
+	root := socketTempDir(t)
 	socketDir = filepath.Join(root, "device-plugins")
 	if err := os.MkdirAll(socketDir, 0o755); err != nil {
 		t.Fatalf("create socket dir: %v", err)
+	}
+	if path := filepath.Join(socketDir, names.DevicePluginSocketName); len(path) > socketPathLimit {
+		t.Fatalf("socket path %q is %d bytes, over the %d-byte unix socket limit", path, len(path), socketPathLimit)
 	}
 	kubeletSocket = filepath.Join(root, "kubelet.sock")
 	if err := os.WriteFile(kubeletSocket, nil, 0o600); err != nil {
@@ -140,6 +155,25 @@ func testPaths(t *testing.T) (socketDir, kubeletSocket, countFile string) {
 	}
 	countFile = filepath.Join(root, "device-count")
 	return socketDir, kubeletSocket, countFile
+}
+
+// socketTempDir returns a temporary directory whose device-plugins socket path
+// fits a unix socket address.
+func socketTempDir(t *testing.T) string {
+	t.Helper()
+	candidate := t.TempDir()
+	overhead := len("/device-plugins/") + len(names.DevicePluginSocketName)
+	if len(candidate)+overhead <= socketPathLimit {
+		return candidate
+	}
+	// A short base: os.TempDir() is what made candidate too long, so name the
+	// conventional location directly. The tests need a POSIX host anyway.
+	short, err := os.MkdirTemp("/tmp", "vcr-dp-")
+	if err != nil {
+		t.Skipf("TMPDIR %q is too long for a unix socket and %q is unusable: %v", os.TempDir(), "/tmp", err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(short) })
+	return short
 }
 
 func dialPluginSocket(t *testing.T, socketPath string) pluginapi.DevicePluginClient {

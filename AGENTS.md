@@ -64,8 +64,13 @@ make manifests generate         # regenerate CRD/deepcopy after API edits
 | `internal/pullsecrets` | which pull Secrets apply to a profile image |
 | `internal/projection` | projected pull-secret copies, shared by admission and the reconciler |
 | `internal/rejection` | the one structured rejection admission reports |
+| `internal/version` | the release tag stamped at build time, reported by the binaries |
+| `pkg/profile` | the public profile-contract surface for profile producers |
 | `cmd/*` | binaries (manager, deviceplugin, supervisor, profileexport) |
 | `config/` | kustomize manifests, CRD, RBAC, webhook config |
+| `hack/` | install/verification scripts; `hack/upstreamcheck` and `hack/admissionscope` test them |
 | `test/e2e` | envtest acceptance tests |
 | `test/cluster` | kind-based cluster acceptance (scheduling, allocation, lifecycle) |
 | `test/spike` | runtime/serving spike harnesses (skipped without images) |
+| `test/fixtures` | the unchanged llm-d workloads and environments the suites submit |
+| `test/images` | stub frontend/backend images for the cluster suite |
