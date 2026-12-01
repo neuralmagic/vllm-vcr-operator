@@ -1,0 +1,14 @@
+# Code owners for review routing and required review.
+#
+# Every path is owned, deliberately: the repository's "pre-submit gate" ruleset
+# requires a code owner's approval before a pull request can merge, and a path no
+# rule matches is owned by nobody, which makes that requirement unsatisfiable
+# rather than stricter. A single catch-all rule therefore owns everything, and a
+# second copy of the same two names under a few directories would only drift.
+#
+# Reviewers: the two maintainers. Changes to the binding contracts
+# (docs/contracts/), the API (api/v1alpha1/), and the pre-submit gate itself
+# (.github/workflows/, hack/) are not routine edits — they change what every
+# profile producer and every workload may rely on.
+
+*       @acardace @wseaton
