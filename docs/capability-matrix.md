@@ -137,6 +137,8 @@ asserted by unit and envtest tests that need no container images:
 | The device plugin advertises the synthetic resource and registers with kubelet | `go test ./internal/deviceplugin/...` |
 | Fixtures request the synthetic resource, keep llm-d labels, and carry no simulator opt-in | `go test ./test/fixtures/...` |
 | Admission, provenance annotations, and rejection in a cluster-shaped API server | `make test-e2e` |
+| A private profile is resolved with the configured credential, and exactly that credential — never its value — reaches the workload namespace | `make test-e2e` |
+| Namespace scoping of the admission registrations reaches only the namespaced webhooks | `go test ./hack/admissionscope/...` |
 | Every emitted `vllm-vcr play` flag, the pin, and the target vLLM line match the pinned simulator release | `make check-upstream` (skips cleanly offline) and `go test ./hack/...` |
 
 ## How a capability moves
