@@ -27,6 +27,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+
+	"github.com/neuralmagic/vllm-vcr-operator/internal/version"
 )
 
 // defaultSourceDir is the profile image filesystem directory defined by
@@ -43,6 +45,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("vcr-profile-export", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	source := flags.String("source", defaultSourceDir, "profile image filesystem directory to export from")
+	printVersion := flags.Bool("version", false, "print the build version and exit")
 	flags.Usage = func() {
 		fmt.Fprintf(stderr, "usage: vcr-profile-export [--source DIR] TARGET_DIR\n\n")
 		fmt.Fprintf(stderr, "Verify the profile metadata and trace in --source and copy both into TARGET_DIR.\n\n")
@@ -51,6 +54,10 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 
 	if err := flags.Parse(args); err != nil {
 		return 2
+	}
+	if *printVersion {
+		fmt.Fprintln(stdout, version.String())
+		return 0
 	}
 	if flags.NArg() != 1 {
 		flags.Usage()
