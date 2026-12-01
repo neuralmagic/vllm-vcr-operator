@@ -38,6 +38,7 @@ import (
 	"time"
 
 	"github.com/neuralmagic/vllm-vcr-operator/internal/supervisor"
+	"github.com/neuralmagic/vllm-vcr-operator/internal/version"
 )
 
 // exitUsage is the exit code for an unusable invocation, matching the
@@ -59,6 +60,9 @@ func run(args []string, getenv func(string) string, stderr io.Writer) int {
 	}
 
 	logger := log.New(stderr, "vcr-supervisor: ", log.LstdFlags)
+	// The release workflow stamps this value at link time; logging it at startup is
+	// what makes a running supervisor's build identifiable.
+	logger.Printf("version %s", version.String())
 	cfg.Logf = logger.Printf
 
 	sup, err := supervisor.New(cfg)

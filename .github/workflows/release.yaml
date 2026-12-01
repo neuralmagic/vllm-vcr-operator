@@ -37,13 +37,18 @@ jobs:
         run: |
           set -euo pipefail
           tag="${{ github.event.inputs.tag || github.ref_name }}"
+          # The tag is stamped into internal/version.Version, which the supervisor,
+          # the device plugin, and vcr-profile-export report at startup (or with
+          # --version). Stamping a symbol nothing reads is a silent no-op, so the
+          # `go test ./internal/version/` job in ci.yaml keeps this wired.
+          version_pkg="github.com/neuralmagic/vllm-vcr-operator/internal/version"
           mkdir -p dist
           for pair in linux/amd64 linux/arm64; do
             os="${pair%/*}"; arch="${pair#*/}"
             for cmd in manager deviceplugin supervisor profileexport; do
               out="dist/${cmd}_${tag}_${os}_${arch}"
               CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" \
-                go build -trimpath -ldflags="-s -w -X main.version=${tag}" -o "$out" "./cmd/${cmd}"
+                go build -trimpath -ldflags="-s -w -X ${version_pkg}.Version=${tag}" -o "$out" "./cmd/${cmd}"
             done
           done
           cd dist && sha256sum ./* > SHA256SUMS

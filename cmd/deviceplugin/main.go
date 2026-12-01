@@ -16,6 +16,7 @@ import (
 	"github.com/spf13/pflag"
 
 	"github.com/neuralmagic/vllm-vcr-operator/internal/deviceplugin"
+	"github.com/neuralmagic/vllm-vcr-operator/internal/version"
 )
 
 func main() {
@@ -39,6 +40,9 @@ func run(args []string, stdout, stderr io.Writer) error {
 
 	logger := slog.New(slog.NewJSONHandler(stderr, &slog.HandlerOptions{Level: cfg.logLevel}))
 	slog.SetDefault(logger)
+	// The release workflow stamps this value at link time; logging it at startup is
+	// what makes a running plugin's build identifiable.
+	logger.Info("starting the synthetic GPU device plugin", "version", version.String())
 	cfg.options.Logger = logger
 
 	plugin, err := deviceplugin.New(cfg.options)
