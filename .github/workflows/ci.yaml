@@ -195,9 +195,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
-      # The release publishes these three images on a tag. Building them here, with
-      # the same buildx path and no push, is what stops a broken Dockerfile or a new
-      # binary dependency from being discovered at release time.
+      # The release publishes three of these images on a tag, plus the runnable
+      # frontend. Building them here, with the same buildx path and no push, is what
+      # stops a broken Dockerfile or a new binary dependency from being discovered at
+      # release time.
       - name: manager
         uses: docker/build-push-action@v6
         with:
@@ -226,3 +227,17 @@ jobs:
           push: false
           cache-from: type=gha,scope=supervisor
           cache-to: type=gha,mode=max,scope=supervisor
+      # The release also publishes the runnable frontend (--target frontend). Building
+      # it here with the Dockerfile's placeholder base validates the stage wiring;
+      # pulling the real 1.8GB vLLM CPU base on every change would buy nothing the
+      # release build does not already assert.
+      - name: frontend stage
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile.supervisor
+          platforms: linux/amd64
+          target: frontend
+          push: false
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,mode=max,scope=frontend

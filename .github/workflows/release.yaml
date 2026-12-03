@@ -1,9 +1,28 @@
-# Release: builds the operator binaries and the three operator container images.
-#
-# Not built here: profile images (a separate repository) and the runtime images
-# (the CPU vLLM frontend is derived from the official vLLM CPU image, and the
-# simulator is a published vllm-vcr release). The workflow publishes only what
+# Release: publishes, for every `v*` tag, the operator binaries and the four images
 # this repository owns.
+#
+# What is published:
+#
+#   ghcr.io/<owner>/vllm-vcr-operator        manager (control plane + admission)
+#   ghcr.io/<owner>/vllm-vcr-device-plugin   synthetic GPU device plugin
+#   ghcr.io/<owner>/vllm-vcr-supervisor      standalone supervisor (COPY source)
+#   ghcr.io/<owner>/vllm-vcr-frontend        CPU vLLM frontend + supervisor: the image
+#                                            VCR_FRONTEND_IMAGE must point at
+#
+# Image names are flat (`vllm-vcr-operator`, not `<repo>/vllm-vcr-operator`) because
+# that is what hack/deploy.sh and the documentation already reference.
+#
+# Not published, on purpose:
+#
+#   - profile images. A profile is a recording, not a build of this repository: the
+#     profile repository publishes one whenever a new recording exists, and the
+#     operator pins the digest it resolved in the VcrGpuCluster status. There is no
+#     tag of this repository to attach a profile to.
+#   - the simulator. `ghcr.io/neuralmagic/vllm-vcr` is published by the pinned upstream
+#     release (hack/vllm-vcr-pin.env).
+#
+# Every image is stamped with the tag as internal/version.Version, so a running
+# supervisor or device plugin reports the release it came from.
 name: release
 
 on:
@@ -12,23 +31,45 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Tag to publish (must already exist)
+        description: Existing tag to publish (checked out, never the branch head)
         required: true
+      push:
+        description: Push the images; unset to build them only
+        type: boolean
+        default: true
 
 permissions:
-  contents: write
-  packages: write
+  contents: write # GitHub release
+  packages: write # ghcr.io
+
+# Two dispatches for the same tag must not interleave their pushes.
+concurrency:
+  group: release-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
 
 env:
   GO_VERSION: "1.26"
   REGISTRY: ghcr.io
+  # The tag being published. On a tag push it is the pushed tag; on a dispatch it is
+  # the input, because github.ref_name would name the branch the workflow was
+  # dispatched from and every job would build and label the wrong source.
+  TAG: ${{ github.event.inputs.tag || github.ref_name }}
+  # The official CPU vLLM build the pinned release targets (docs/upstream-vllm-vcr.md).
+  # It supports external-engine mode, which is what makes a real frontend possible
+  # without building vLLM here.
+  FRONTEND_BASE_IMAGE: vllm/vllm-openai-cpu:v0.33.0
+  LD_FLAGS: -X github.com/neuralmagic/vllm-vcr-operator/internal/version.Version=${{ github.event.inputs.tag || github.ref_name }}
 
 jobs:
   binaries:
     name: build and publish binaries
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          # A dispatch on main must still build the tag it names.
+          ref: refs/tags/${{ env.TAG }}
       - uses: actions/setup-go@v5
         with:
           go-version: ${{ env.GO_VERSION }}
@@ -36,31 +77,46 @@ jobs:
       - name: build
         run: |
           set -euo pipefail
-          tag="${{ github.event.inputs.tag || github.ref_name }}"
-          # The tag is stamped into internal/version.Version, which the supervisor,
-          # the device plugin, and vcr-profile-export report at startup (or with
-          # --version). Stamping a symbol nothing reads is a silent no-op, so the
-          # `go test ./internal/version/` job in ci.yaml keeps this wired.
-          version_pkg="github.com/neuralmagic/vllm-vcr-operator/internal/version"
+          tag="${TAG}"
+          if [[ "$(git rev-parse --verify "refs/tags/${tag}^{commit}")" != "$(git rev-parse HEAD)" ]]; then
+            echo "checked out $(git rev-parse HEAD) but ${tag} names a different commit" >&2
+            exit 1
+          fi
           mkdir -p dist
           for pair in linux/amd64 linux/arm64; do
             os="${pair%/*}"; arch="${pair#*/}"
             for cmd in manager deviceplugin supervisor profileexport; do
               out="dist/${cmd}_${tag}_${os}_${arch}"
               CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" \
-                go build -trimpath -ldflags="-s -w -X ${version_pkg}.Version=${tag}" -o "$out" "./cmd/${cmd}"
+                go build -trimpath -ldflags="-s -w ${LD_FLAGS}" -o "$out" "./cmd/${cmd}"
             done
           done
+          # The version a binary reports must be the tag, not "dev": an ignored -X is
+          # what made the previous stamping look like it worked when it did not. Tags
+          # cut before internal/version existed cannot carry it, so this only asserts
+          # for trees that have the package.
+          if grep -rq "internal/version" cmd/ 2>/dev/null; then
+            for out in dist/*_linux_amd64; do
+              if ! grep -qa -- "$tag" "$out"; then
+                echo "$out does not carry ${tag}" >&2
+                exit 1
+              fi
+            done
+          fi
           cd dist && sha256sum ./* > SHA256SUMS
       - uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ env.TAG }}
           files: dist/*
           generate_release_notes: true
+          prerelease: ${{ contains(env.TAG, '-') }}
 
   images:
-    name: build and publish images
+    name: publish ${{ matrix.image }}
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     strategy:
+      fail-fast: false
       matrix:
         include:
           - name: manager
@@ -73,8 +129,17 @@ jobs:
             dockerfile: Dockerfile.supervisor
             image: vllm-vcr-supervisor
             target: supervisor
+          # The runnable frontend: the CPU vLLM image with the supervisor entrypoint.
+          # Publishing it is what lets a consumer point VCR_FRONTEND_IMAGE at a tag
+          # instead of rebuilding it.
+          - name: frontend
+            dockerfile: Dockerfile.supervisor
+            image: vllm-vcr-frontend
+            target: frontend
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.TAG }}
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
@@ -85,16 +150,31 @@ jobs:
       - id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ${{ env.REGISTRY }}/${{ github.repository }}/${{ matrix.image }}
+          # Flat name under the owner, matching hack/deploy.sh and the docs.
+          images: ${{ env.REGISTRY }}/${{ github.repository_owner }}/${{ matrix.image }}
           tags: |
-            type=ref,event=tag
-            type=sha
+            type=raw,value=${{ env.TAG }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ env.TAG }}
       - uses: docker/build-push-action@v6
         with:
           context: .
           file: ${{ matrix.dockerfile }}
           target: ${{ matrix.target }}
+          build-args: |
+            LD_FLAGS=${{ env.LD_FLAGS }}
+            ${{ matrix.target == 'frontend' && format('FRONTEND_IMAGE={0}', env.FRONTEND_BASE_IMAGE) || '' }}
           platforms: linux/amd64,linux/arm64
-          push: true
+          push: ${{ github.event_name != 'workflow_dispatch' || inputs.push }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+      - name: report what was published
+        run: |
+          set -euo pipefail
+          {
+            echo "### \`${{ matrix.image }}:${{ env.TAG }}\`"
+            echo '```'
+            echo "${{ steps.meta.outputs.tags }}"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
