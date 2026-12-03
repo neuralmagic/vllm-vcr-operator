@@ -162,7 +162,7 @@ for want in "8080/metrics" "8081/health" "9443/webhook"; do
 done
 
 envnames="$(yq ea -r "$DEPLOY_SEL"' | .spec.template.spec.containers[0].env[] | .name' "$BUILD" | sort | tr '\n' ' ')"
-for want in OPERATOR_NAMESPACE VCR_FRONTEND_IMAGE VCR_BACKEND_IMAGE VCR_DEVICE_PLUGIN_IMAGE VCR_SUPERVISOR_IMAGE; do
+for want in OPERATOR_NAMESPACE VCR_FRONTEND_IMAGE VCR_BACKEND_IMAGE VCR_DEVICE_PLUGIN_IMAGE; do
   if [[ " $envnames" == *" $want "* ]]; then
     ok "manager env $want"
   else
@@ -186,7 +186,7 @@ build_has "cert-manager Certificate issues the mounted Secret" \
 
 # Every injected image reference must be overridable and none may be a private
 # default: placeholders live under the project's public registry namespace.
-for name in VCR_FRONTEND_IMAGE VCR_BACKEND_IMAGE VCR_DEVICE_PLUGIN_IMAGE VCR_SUPERVISOR_IMAGE; do
+for name in VCR_FRONTEND_IMAGE VCR_BACKEND_IMAGE VCR_DEVICE_PLUGIN_IMAGE; do
   value="$(yq ea -r "$DEPLOY_SEL"' | .spec.template.spec.containers[0].env[]
     | select(.name == "'"$name"'") | .value' "$BUILD")"
   if [[ -z "$value" || "$value" == "null" ]]; then

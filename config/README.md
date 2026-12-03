@@ -162,14 +162,19 @@ cluster. Change them in an overlay (see `config/overlays/local`) or with
 | `VCR_FRONTEND_IMAGE` | `quay.io/opendatahub/vllm-vcr-frontend:v0.33.0-cpu` | `Dockerfile.supervisor --target frontend` | Python vLLM frontend container: serves the original inference port. |
 | `VCR_BACKEND_IMAGE` | `quay.io/opendatahub/vllm-vcr-backend:v0.33.0` | vllm-vcr's own Dockerfile | `vllm-vcr play` simulator container. |
 | `VCR_DEVICE_PLUGIN_IMAGE` | `quay.io/opendatahub/vllm-vcr-device-plugin:v0.33.0` | `Dockerfile.device-plugin` | DaemonSet that advertises synthetic `nvidia.com/gpu`. |
-| `VCR_SUPERVISOR_IMAGE` | `quay.io/opendatahub/vllm-vcr-supervisor:v0.33.0` | `Dockerfile.supervisor` (default target) | `vcr-supervisor` binary; the frontend image embeds the same binary at `/usr/local/bin/vcr-supervisor`. |
 | `VCR_MANAGER_IMAGE` (only used by `hack/kind-up.sh`) | — | `Dockerfile` | Manager image to preload into a kind cluster. |
 
-None of these images is published yet: the defaults are valid references under
-the project's public registry namespace, never a private registry, and every one
-of them is overridable without rebuilding the operator. Profile images are not
-operator images: they come from `spec.profiles[].image` and are produced by the
-separate profile repository (`docs/contracts/profile-image.md`).
+Three images are injected into workloads. There is no supervisor image: the
+supervisor is the entrypoint of the frontend image
+(`docs/contracts/runtime-layout.md`), so a fourth knob would have set something
+nothing reads.
+
+A release publishes these images (`docs/operations.md`); the defaults below are
+valid references under the project's public registry namespace, never a private
+registry, and every one of them is overridable without rebuilding the operator.
+Profile images are not operator images: they come from `spec.profiles[].image`
+and are produced by the separate profile repository
+(`docs/contracts/profile-image.md`).
 
 Image build notes:
 

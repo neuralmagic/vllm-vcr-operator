@@ -5,7 +5,6 @@
 #   VCR_FRONTEND_IMAGE       Python vLLM frontend container (Dockerfile.supervisor --target frontend)
 #   VCR_BACKEND_IMAGE        vllm-vcr simulator container       (vllm-vcr Dockerfile)
 #   VCR_DEVICE_PLUGIN_IMAGE  synthetic GPU device plugin         (Dockerfile.device-plugin)
-#   VCR_SUPERVISOR_IMAGE     lifecycle supervisor                (Dockerfile.supervisor)
 # Defaults are documented placeholders; see config/README.md before installing.
 apiVersion: apps/v1
 kind: Deployment
@@ -75,8 +74,6 @@ spec:
               value: quay.io/opendatahub/vllm-vcr-backend:v0.33.0
             - name: VCR_DEVICE_PLUGIN_IMAGE
               value: quay.io/opendatahub/vllm-vcr-device-plugin:v0.33.0
-            - name: VCR_SUPERVISOR_IMAGE
-              value: quay.io/opendatahub/vllm-vcr-supervisor:v0.33.0
           ports:
             - name: metrics
               containerPort: 8080

@@ -210,7 +210,6 @@ func (s *suite) configureManager(manager *unstructured.Unstructured) error {
 		"VCR_FRONTEND_IMAGE":      s.images.frontendStub,
 		"VCR_BACKEND_IMAGE":       s.images.backendStub,
 		"VCR_DEVICE_PLUGIN_IMAGE": s.images.devicePlugin,
-		"VCR_SUPERVISOR_IMAGE":    s.images.frontendStub,
 		// Trust the test registry's CA. SSL_CERT_FILE is how a Go TLS client
 		// replaces its root store.
 		"SSL_CERT_FILE": "/etc/vcr-ca/ca.crt",

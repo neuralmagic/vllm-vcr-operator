@@ -36,5 +36,3 @@ patches:
                     value: quay.io/opendatahub/vllm-vcr-backend:dev
                   - name: VCR_DEVICE_PLUGIN_IMAGE
                     value: quay.io/opendatahub/vllm-vcr-device-plugin:dev
-                  - name: VCR_SUPERVISOR_IMAGE
-                    value: quay.io/opendatahub/vllm-vcr-supervisor:dev
