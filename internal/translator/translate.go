@@ -306,6 +306,11 @@ func applyPolicy(cfg *vllm.Config) (frontendArgs []string, capabilities []capabi
 				continue
 			}
 		}
+		if rule.Disposition == DispositionIgnore {
+			// Accepted and dropped. The row's Reason says why nothing depends on
+			// it; dropping it here is what makes that decision real.
+			continue
+		}
 		if rule.Disposition == DispositionRequireCapability && rule.Capability != "" {
 			capabilities = append(capabilities, capabilityRequest{
 				capability: parserCapability(cfg, rule.Capability),

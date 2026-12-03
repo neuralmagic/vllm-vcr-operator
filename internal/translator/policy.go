@@ -40,6 +40,13 @@ const (
 	// value (for example "--pipeline-parallel-size 1"), that value is accepted and
 	// no rejection is produced.
 	DispositionReject Disposition = "reject"
+
+	// DispositionIgnore accepts the setting and drops it, because nothing the
+	// simulation reproduces depends on it. It is the narrow case where dropping a
+	// setting is exact rather than approximate — an access-log filter changes what
+	// the frontend prints, never what it answers — and the row must say so in
+	// Reason.
+	DispositionIgnore Disposition = "ignore"
 )
 
 // Settings policy families. The names mirror the settings-policy table of the
@@ -425,6 +432,10 @@ var policy = []Rule{
 	{Setting: vllm.SettingLogRequests, Family: familyLogging, Disposition: DispositionPreserve,
 		Frontend: boolArg("--enable-log-requests", func(c *vllm.Config) *bool { return c.Observability.EnableLogRequests }),
 		Reason:   "forwarded to the frontend and translated to the simulator's --log-requests"},
+	{Setting: vllm.SettingDisableAccessLogForEndpoints, Family: familyLogging, Disposition: DispositionIgnore,
+		Reason: "accepted and dropped: the value only selects which request paths the frontend leaves out of its " +
+			"access log, so no recorded timing, token stream, KV behavior, or metric depends on it, and the " +
+			"simulated frontend's log is not part of what a workload is judged on"},
 	{Setting: vllm.SettingLogStatsInterval, Family: familyLogging, Disposition: DispositionPreserve,
 		Reason: "preserved as the workload container's environment variable, which the runtime forwards unchanged"},
 	{Setting: vllm.SettingLogLevel, Family: familyLogging, Disposition: DispositionPreserve,

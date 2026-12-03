@@ -211,6 +211,7 @@ func flags(cfg *Config) []flagSpec {
 
 		boolFlag(SettingDisableLogStats, &cfg.Observability.DisableLogStats),
 		boolFlag(SettingLogRequests, &cfg.Observability.EnableLogRequests),
+		stringFlag(SettingDisableAccessLogForEndpoints, &cfg.Observability.DisableAccessLogForEndpoints),
 		stringFlag(SettingLogLevel, &cfg.Observability.LogLevel),
 		stringFlag(SettingOtlpTracesEndpoint, &cfg.Observability.OTLPTracesEndpoint),
 		stringFlag(SettingCollectDetailed, &cfg.Observability.CollectDetailedTraces),

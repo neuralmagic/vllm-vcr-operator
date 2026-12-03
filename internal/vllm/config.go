@@ -111,42 +111,46 @@ const (
 	SettingEngineReadyTimeout  Setting = "VLLM_ENGINE_READY_TIMEOUT_S"
 	SettingDisableLogStats     Setting = "--disable-log-stats"
 	SettingLogRequests         Setting = "--enable-log-requests"
-	SettingLogStatsInterval    Setting = "VLLM_LOG_STATS_INTERVAL"
-	SettingLogLevel            Setting = "--log-level"
-	SettingOtlpTracesEndpoint  Setting = "--otlp-traces-endpoint"
-	SettingCollectDetailed     Setting = "--collect-detailed-traces"
-	SettingDeviceIDs           Setting = "--device-ids"
-	SettingTargetDevice        Setting = "VLLM_TARGET_DEVICE"
-	SettingNUMABind            Setting = "--numa-bind"
-	SettingSleepMode           Setting = "--enable-sleep-mode"
-	SettingLoRAEnabled         Setting = "--enable-lora"
-	SettingMaxLoras            Setting = "--max-loras"
-	SettingMaxLoRARank         Setting = "--max-lora-rank"
-	SettingLoRAModules         Setting = "--lora-modules"
-	SettingFullyShardedLoRAs   Setting = "--fully-sharded-loras"
-	SettingMaxCPULoras         Setting = "--max-cpu-loras"
-	SettingLoRADtype           Setting = "--lora-dtype"
-	SettingSpeculativeConfig   Setting = "--speculative-config"
-	SettingLimitMMPerPrompt    Setting = "--limit-mm-per-prompt"
-	SettingLocalMediaPath      Setting = "--allowed-local-media-path"
-	SettingMediaDomains        Setting = "--allowed-media-domains"
-	SettingMMProcessorKwargs   Setting = "--mm-processor-kwargs"
-	SettingLanguageModelOnly   Setting = "--language-model-only"
-	SettingMMEmbeds            Setting = "--enable-mm-embeds"
-	SettingInterleaveMM        Setting = "--interleave-mm-strings"
-	SettingPoolerConfig        Setting = "--pooler-config"
-	SettingStructuredOutputs   Setting = "--structured-outputs-config"
-	SettingConfigFile          Setting = "--config"
-	SettingModelTag            Setting = "model"
-	SettingModelScope          Setting = "VLLM_USE_MODELSCOPE"
-	SettingModelRedirect       Setting = "VLLM_MODEL_REDIRECT_PATH"
-	SettingRustFrontend        Setting = "VLLM_USE_RUST_FRONTEND"
-	SettingLongMaxModelLen     Setting = "VLLM_ALLOW_LONG_MAX_MODEL_LEN"
-	SettingHFEndpoint          Setting = "HF_ENDPOINT"
-	SettingHFCache             Setting = "HF_HUB_CACHE"
-	SettingHFHome              Setting = "HF_HOME"
-	SettingHFOffline           Setting = "HF_HUB_OFFLINE"
-	SettingHFTransformersOffl  Setting = "TRANSFORMERS_OFFLINE"
+	// SettingDisableAccessLogForEndpoints selects which request paths are left
+	// out of the access log. It changes what the frontend prints, never what it
+	// answers, so the policy accepts and drops it.
+	SettingDisableAccessLogForEndpoints Setting = "--disable-access-log-for-endpoints"
+	SettingLogStatsInterval             Setting = "VLLM_LOG_STATS_INTERVAL"
+	SettingLogLevel                     Setting = "--log-level"
+	SettingOtlpTracesEndpoint           Setting = "--otlp-traces-endpoint"
+	SettingCollectDetailed              Setting = "--collect-detailed-traces"
+	SettingDeviceIDs                    Setting = "--device-ids"
+	SettingTargetDevice                 Setting = "VLLM_TARGET_DEVICE"
+	SettingNUMABind                     Setting = "--numa-bind"
+	SettingSleepMode                    Setting = "--enable-sleep-mode"
+	SettingLoRAEnabled                  Setting = "--enable-lora"
+	SettingMaxLoras                     Setting = "--max-loras"
+	SettingMaxLoRARank                  Setting = "--max-lora-rank"
+	SettingLoRAModules                  Setting = "--lora-modules"
+	SettingFullyShardedLoRAs            Setting = "--fully-sharded-loras"
+	SettingMaxCPULoras                  Setting = "--max-cpu-loras"
+	SettingLoRADtype                    Setting = "--lora-dtype"
+	SettingSpeculativeConfig            Setting = "--speculative-config"
+	SettingLimitMMPerPrompt             Setting = "--limit-mm-per-prompt"
+	SettingLocalMediaPath               Setting = "--allowed-local-media-path"
+	SettingMediaDomains                 Setting = "--allowed-media-domains"
+	SettingMMProcessorKwargs            Setting = "--mm-processor-kwargs"
+	SettingLanguageModelOnly            Setting = "--language-model-only"
+	SettingMMEmbeds                     Setting = "--enable-mm-embeds"
+	SettingInterleaveMM                 Setting = "--interleave-mm-strings"
+	SettingPoolerConfig                 Setting = "--pooler-config"
+	SettingStructuredOutputs            Setting = "--structured-outputs-config"
+	SettingConfigFile                   Setting = "--config"
+	SettingModelTag                     Setting = "model"
+	SettingModelScope                   Setting = "VLLM_USE_MODELSCOPE"
+	SettingModelRedirect                Setting = "VLLM_MODEL_REDIRECT_PATH"
+	SettingRustFrontend                 Setting = "VLLM_USE_RUST_FRONTEND"
+	SettingLongMaxModelLen              Setting = "VLLM_ALLOW_LONG_MAX_MODEL_LEN"
+	SettingHFEndpoint                   Setting = "HF_ENDPOINT"
+	SettingHFCache                      Setting = "HF_HUB_CACHE"
+	SettingHFHome                       Setting = "HF_HOME"
+	SettingHFOffline                    Setting = "HF_HUB_OFFLINE"
+	SettingHFTransformersOffl           Setting = "TRANSFORMERS_OFFLINE"
 
 	// HuggingFace Hub download transport and logging switches. They change how
 	// artifacts are fetched or logged, never which tokenizer artifacts are used
@@ -523,6 +527,11 @@ type ObservabilitySettings struct {
 	LogLevel                *string
 	OTLPTracesEndpoint      *string
 	CollectDetailedTraces   *string
+
+	// DisableAccessLogForEndpoints is the comma-separated list of request paths
+	// the frontend leaves out of its access log. Recorded so that the policy can
+	// report it as accepted; nothing simulated depends on it.
+	DisableAccessLogForEndpoints *string
 }
 
 // DeviceSettings is device and accelerator-runtime selection.

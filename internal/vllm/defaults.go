@@ -140,6 +140,7 @@ func newConfig() *Config {
 		SettingPrefixCaching, SettingKVCacheDtype, SettingShutdownTimeout,
 		SettingWorkerShutdown, SettingEngineReadyTimeout, SettingDisableLogStats,
 		SettingLogRequests, SettingLogStatsInterval, SettingLogLevel,
+		SettingDisableAccessLogForEndpoints,
 		SettingTargetDevice, SettingLoRAEnabled, SettingMaxLoras, SettingMaxLoRARank,
 		SettingFullyShardedLoRAs, SettingLanguageModelOnly,
 	} {

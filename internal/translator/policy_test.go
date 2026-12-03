@@ -22,6 +22,7 @@ func TestPolicyTableIsCompleteAndWellFormed(t *testing.T) {
 		translator.DispositionRequireProfile:    true,
 		translator.DispositionRequireCapability: true,
 		translator.DispositionReject:            true,
+		translator.DispositionIgnore:            true,
 	}
 
 	seen := make(map[string]string, len(rows))
@@ -54,6 +55,15 @@ func TestPolicyTableIsCompleteAndWellFormed(t *testing.T) {
 			// forwarded some other way, which the row must document.
 			if row.Frontend == nil && strings.TrimSpace(row.Reason) == "" {
 				t.Errorf("preserving row for %q neither emits nor documents the setting", row.Setting)
+			}
+		case translator.DispositionIgnore:
+			// An ignored row is an explicit decision to drop the setting, so it
+			// has to say why dropping it is exact, and it must not emit anything.
+			if strings.TrimSpace(row.Reason) == "" {
+				t.Errorf("ignoring row for %q does not explain why dropping it is exact", row.Setting)
+			}
+			if row.Frontend != nil {
+				t.Errorf("ignoring row for %q also emits frontend arguments", row.Setting)
 			}
 		case translator.DispositionTranslate:
 			if row.Frontend == nil && strings.TrimSpace(row.Reason) == "" && strings.TrimSpace(row.Warning) == "" {

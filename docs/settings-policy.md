@@ -49,6 +49,7 @@ and never contains a credential value.
 | `require-profile` | Accepted only when it agrees with what the profile recorded (topology, precision, cache representation). |
 | `require-capability` | Accepted only when the profile's validated capability set grants the capability it selects. |
 | `reject` | Refused. A row that also carries a value check accepts only the values that check authorizes. |
+| `ignore` | Accepted and dropped. Only for a setting whose value provably changes nothing the simulation reproduces, and the row says which part of the answer is unaffected. |
 
 ## Documented resolution decisions
 
@@ -329,6 +330,7 @@ variable name vLLM reads.
 | --- | --- | --- |
 | `--disable-log-stats` | preserve | the simulator emits no Prometheus metrics: vllm:* series come from the frontend only |
 | `--enable-log-requests` | preserve | forwarded to the frontend and translated to the simulator's --log-requests |
+| `--disable-access-log-for-endpoints` | ignore | accepted and dropped: the value only selects which request paths the frontend leaves out of its access log, so no recorded timing, token stream, KV behavior, or metric depends on it |
 | `VLLM_LOG_STATS_INTERVAL` | preserve | preserved as the workload container's environment variable, which the runtime forwards unchanged |
 | `--log-level` | preserve | the frontend log level is preserved; the simulator log filter comes from the environment's logLevel |
 | `--otlp-traces-endpoint` | preserve | only frontend spans are exported: the simulator produces no metrics or traces |
