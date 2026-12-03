@@ -23,6 +23,11 @@
 #
 # Every image is stamped with the tag as internal/version.Version, so a running
 # supervisor or device plugin reports the release it came from.
+#
+# Pushing a tag publishes images and uploads the binaries as a workflow artifact; it
+# never creates a GitHub Release. A Release is cut only by a dispatch that passes
+# release: true, because publishing one is a decision about a release, not a side
+# effect of a build.
 name: release
 
 on:
@@ -37,6 +42,10 @@ on:
         description: Push the images; unset to build them only
         type: boolean
         default: true
+      release:
+        description: Cut the GitHub Release for this tag (never on a tag push)
+        type: boolean
+        default: false
 
 permissions:
   contents: write # GitHub release
@@ -104,7 +113,16 @@ jobs:
             done
           fi
           cd dist && sha256sum ./* > SHA256SUMS
-      - uses: softprops/action-gh-release@v2
+      - uses: actions/upload-artifact@v4
+        with:
+          name: binaries-${{ env.TAG }}
+          path: dist/*
+          if-no-files-found: error
+      # Cutting a published Release is a decision, not a side effect of pushing a tag:
+      # a tag push only builds and uploads these binaries as a workflow artifact, and
+      # the Release is created when a dispatch asks for one.
+      - if: github.event_name == 'workflow_dispatch' && inputs.release
+        uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.TAG }}
           files: dist/*
