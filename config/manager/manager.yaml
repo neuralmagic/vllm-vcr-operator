@@ -66,8 +66,9 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: metadata.namespace
-            # Placeholder-but-valid defaults: no image is published yet, and no
-            # default points at a private registry. Override in your overlay.
+            # Placeholder-but-valid defaults: a release publishes the real images
+            # (docs/operations.md), and no default points at a private registry.
+            # Override in your overlay or with hack/deploy.sh.
             - name: VCR_FRONTEND_IMAGE
               value: quay.io/opendatahub/vllm-vcr-frontend:v0.33.0-cpu
             - name: VCR_BACKEND_IMAGE

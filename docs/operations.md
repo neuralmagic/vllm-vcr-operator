@@ -41,6 +41,25 @@ and only then applies the two webhook registrations — both are
 reject Pod creation cluster-wide. Details, required Secrets, and the manual
 `caBundle` procedure are in [`config/README.md`](../config/README.md).
 
+### Released images
+
+Every `v*` tag publishes four images, multi-arch (`linux/amd64`, `linux/arm64`), under
+`ghcr.io/neuralmagic`. `hack/deploy.sh` points at the release named by
+`VCR_RELEASE_TAG` (default `v0.3.1`):
+
+| Image | Role |
+| --- | --- |
+| `vllm-vcr-operator` | manager: reconcilers and admission |
+| `vllm-vcr-device-plugin` | advertises `nvidia.com/gpu` on simulation nodes |
+| `vllm-vcr-frontend` | wraps the official CPU vLLM build; `vcr-supervisor` is the entrypoint |
+| `vllm-vcr-supervisor` | the supervisor alone, for debugging and as a `COPY` source |
+
+The simulator (`vllm-vcr`) is the pinned upstream release, not a build of this
+repository, and profiles are published by the profile repository whenever a recording
+exists; the operator pins the digest it resolved (`VcrGpuCluster` status), so neither is
+tagged here. A tag push publishes images and uploads the binaries as a workflow
+artifact; it never creates a GitHub Release, which is a separate, explicit decision.
+
 Verify the install:
 
 ```bash

@@ -32,6 +32,13 @@
 #   --dry-run                 render everything, apply nothing
 #
 # Requires: kubectl, kustomize (or kubectl kustomize), and oc on OpenShift.
+#
+# Environment:
+#   VCR_RELEASE_TAG         release tag the operator images are published under
+#                           (default: v0.3.1). A v* tag push publishes all four.
+#   VCR_OPERATOR_IMAGE, VCR_DEVICE_PLUGIN_IMAGE, VCR_FRONTEND_IMAGE
+#                           override one image; the simulator always comes from the
+#                           pinned upstream release (hack/vllm-vcr-pin.env).
 set -euo pipefail
 
 repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -43,9 +50,10 @@ skip_scc=false
 cert_manager_args=()
 dry_run=false
 
-operator_image=${VCR_OPERATOR_IMAGE:-ghcr.io/neuralmagic/vllm-vcr-operator:0.4.1-e2e}
-device_plugin_image=${VCR_DEVICE_PLUGIN_IMAGE:-ghcr.io/neuralmagic/vllm-vcr-device-plugin:0.4.0-e2e}
-frontend_image=${VCR_FRONTEND_IMAGE:-ghcr.io/neuralmagic/vllm-vcr-frontend:0.2.5-vllm0.33}
+vcr_release_tag=${VCR_RELEASE_TAG:-v0.3.1}
+operator_image=${VCR_OPERATOR_IMAGE:-ghcr.io/neuralmagic/vllm-vcr-operator:$vcr_release_tag}
+device_plugin_image=${VCR_DEVICE_PLUGIN_IMAGE:-ghcr.io/neuralmagic/vllm-vcr-device-plugin:$vcr_release_tag}
+frontend_image=${VCR_FRONTEND_IMAGE:-ghcr.io/neuralmagic/vllm-vcr-frontend:$vcr_release_tag}
 backend_image=${VCR_BACKEND_IMAGE:-ghcr.io/neuralmagic/vllm-vcr:0.2.5-vllm0.33}
 
 while [[ $# -gt 0 ]]; do
