@@ -5,8 +5,8 @@ the simulated model server without knowing how it is installed.
 
 | Action | Use when |
 | --- | --- |
-| [`neuralmagic/vllm-vcr-operator/.github/actions/kind-cluster@v0.3.1`](../.github/actions/kind-cluster/action.yml) | the job has no cluster: it creates a kind cluster first |
-| [`neuralmagic/vllm-vcr-operator/.github/actions/install-operator@v0.3.1`](../.github/actions/install-operator/action.yml) | a cluster already exists (kind, cluster-bot, a shared lab cluster) and the job has a kubeconfig |
+| [`neuralmagic/vllm-vcr-operator/.github/actions/kind-cluster@v0.3.2`](../.github/actions/kind-cluster/action.yml) | the job has no cluster: it creates a kind cluster first |
+| [`neuralmagic/vllm-vcr-operator/.github/actions/install-operator@v0.3.2`](../.github/actions/install-operator/action.yml) | a cluster already exists (kind, cluster-bot, a shared lab cluster) and the job has a kubeconfig |
 
 Both fail unless the result is usable: manager ready, `caBundle` on every admission
 entry, nodes advertising `nvidia.com/gpu`, every registered profile resolved to a
@@ -16,7 +16,7 @@ digest, and — when a namespace is given — the `VcrGpuProfile` Ready.
 
 ```yaml
 # A cluster that already exists (the kubeconfig is already configured in the job).
-- uses: neuralmagic/vllm-vcr-operator/.github/actions/install-operator@v0.3.1
+- uses: neuralmagic/vllm-vcr-operator/.github/actions/install-operator@v0.3.2
   with:
     profiles: ghcr.io/neuralmagic/vllm-vcr-profiles:qwen3-0.6b-h200-tp1-bf16-0.1.0
     namespace: ai-e2e
@@ -26,13 +26,17 @@ digest, and — when a namespace is given — the `VcrGpuProfile` Ready.
 ```yaml
 # No cluster needed: kind comes with it.
 - id: vcr
-  uses: neuralmagic/vllm-vcr-operator/.github/actions/kind-cluster@v0.3.1
+  uses: neuralmagic/vllm-vcr-operator/.github/actions/kind-cluster@v0.3.2
   with:
     nodes: "1"                              # default
     profiles: ghcr.io/neuralmagic/vllm-vcr-profiles:qwen3-0.6b-h200-tp1-bf16-0.1.0
     namespace: ai-e2e
 - run: kubectl -n ai-e2e apply -f my-model-server.yaml
 ```
+
+Pin a **release tag** (or a full commit SHA — an abbreviated SHA is rejected by `uses:`).
+Both actions install published images, so the ref of the action and `image-tag` are
+independent: `@v0.3.2` with `image-tag: latest` follows newer releases.
 
 ## What the inputs do
 
