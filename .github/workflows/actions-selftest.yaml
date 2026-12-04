@@ -37,6 +37,11 @@ concurrency:
 
 env:
   PROFILE_IMAGE: ghcr.io/neuralmagic/vllm-vcr-profiles:qwen3-0.6b-h200-tp1-bf16-0.1.0
+  # The two jobs cover the two paths: this pin exercises `image-tag: <release>`, and the
+  # other job takes the default ("latest") — what a consumer gets without setting anything.
+  # The pin is bumped deliberately, in one place, when a release lands; the self-test
+  # installs published images either way, so neither job can test the commit it runs on.
+  IMAGE_TAG: v0.3.1
   PROFILE_ID: qwen3-0.6b-h200-tp1-bf16
 
 jobs:
@@ -51,7 +56,7 @@ jobs:
         uses: ./.github/actions/kind-cluster
         with:
           nodes: "2"
-          image-tag: v0.3.1
+          image-tag: ${{ env.IMAGE_TAG }}
           profiles: ${{ env.PROFILE_IMAGE }}
           namespace: vllm-vcr-simulated
           profile: ${{ env.PROFILE_ID }}
