@@ -1,0 +1,73 @@
+# Verifies the published actions the way another repository consumes them: by
+# `owner/repo/path@ref`, from a job that never checks this repository out. Nothing is
+# shared with the local `uses: ./.github/actions/...` path — the action is downloaded from
+# the ref, and its scripts have to be found next to it — so this is the test that proves
+# the usage in docs/github-actions.md.
+#
+# Throwaway: dispatch it, then delete the branch.
+name: action consumer test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  PROFILES: ghcr.io/neuralmagic/vllm-vcr-profiles:qwen3-0.6b-h200-tp1-bf16-0.1.0
+  # The ref a consumer would write. Pinned to a commit so the run is reproducible.
+  VCR_ACTION_REF: a45556e
+
+jobs:
+  kind-cluster-action-by-ref:
+    name: kind-cluster action, consumed by ref
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - id: vcr
+        uses: neuralmagic/vllm-vcr-operator/.github/actions/kind-cluster@a45556e
+        with:
+          nodes: "1"
+          image-tag: v0.3.1
+          profiles: ${{ env.PROFILES }}
+          namespace: consumer-e2e
+
+      - name: the action is self-sufficient and reports what it installed
+        run: |
+          set -euo pipefail
+          echo "kubeconfig=${{ steps.vcr.outputs.kubeconfig }}"
+          echo "namespace=${{ steps.vcr.outputs.namespace }}"
+          echo "profile-id=${{ steps.vcr.outputs.profile-id }}"
+          echo "profile-digest=${{ steps.vcr.outputs.profile-digest }}"
+          [[ "${{ steps.vcr.outputs.namespace }}" == "consumer-e2e" ]] || { echo "wrong namespace" >&2; exit 1; }
+          [[ "${{ steps.vcr.outputs.profile-digest }}" == sha256:* ]] || { echo "no digest" >&2; exit 1; }
+          kubectl -n consumer-e2e get vgp selection -o yaml
+          kubectl get vgc default -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}{"\n"}'
+
+  install-operator-action-by-ref:
+    name: install-operator action, consumed by ref
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      # A cluster the action did not create: the caller brings its own kubeconfig.
+      - name: create a cluster
+        run: |
+          set -euo pipefail
+          curl -fsSL -o "$RUNNER_TEMP/kind" https://kind.sigs.k8s.io/dl/v0.33.0/kind-linux-amd64
+          sudo install -m 0755 "$RUNNER_TEMP/kind" /usr/local/bin/kind
+          kind create cluster --name consumer --wait 180s
+          kind export kubeconfig --name consumer --kubeconfig "$RUNNER_TEMP/consumer.kubeconfig"
+          echo "KUBECONFIG=$RUNNER_TEMP/consumer.kubeconfig" >>"$GITHUB_ENV"
+
+      - id: vcr
+        uses: neuralmagic/vllm-vcr-operator/.github/actions/install-operator@a45556e
+        with:
+          profiles: ${{ env.PROFILES }}
+          namespace: consumer-ai
+          simulation-node-selector: kubernetes.io/os=linux
+
+      - name: the selection resolved
+        run: |
+          set -euo pipefail
+          kubectl -n consumer-ai get vgp selection -o yaml
+          [[ "${{ steps.vcr.outputs.profile-id }}" == "qwen3-0.6b-h200-tp1-bf16" ]] || { echo "unexpected profile id" >&2; exit 1; }
