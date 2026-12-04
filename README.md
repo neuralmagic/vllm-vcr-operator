@@ -57,7 +57,8 @@ Prerequisites that no script can decide for you:
 
 - **a webhook serving certificate.** `config/default` uses cert-manager
   (`cert-manager.io/inject-ca-from`); without cert-manager, create the Secret and
-  install with `hack/install.sh --no-cert-manager`. The manager does not start
+  install with `hack/install.sh --no-cert-manager` (it generates a self-signed
+  certificate when the Secret does not exist yet). The manager does not start
   until the certificate Secret exists.
 - **a profile image.** `config/samples` references a documented placeholder, and
   admission rejects every workload until a usable profile is reconciled. A profile

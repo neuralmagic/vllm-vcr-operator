@@ -110,7 +110,7 @@ kubectl -n vllm-vcr-operator-system create secret generic vllm-vcr-operator-webh
   --from-file=tls.crt=tls.crt --from-file=tls.key=tls.key --from-file=ca.crt=ca.crt
 
 # 2. install without cert-manager; the script patches caBundle from ca.crt
-hack/install.sh --no-cert-manager
+hack/install.sh --no-cert-manager   # generates a self-signed pair when the Secret is absent
 ```
 
 If you apply the manifests by hand instead of using the script, you must add

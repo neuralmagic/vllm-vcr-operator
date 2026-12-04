@@ -8,9 +8,10 @@
 #      reads host GPU state), so OpenShift needs the privileged SCC bound to its
 #      ServiceAccount. Plain Kubernetes has no SCC; its Pod Security Admission level is
 #      already set by install.sh.
-#   2. OpenShift issues its own serving certificates for the API, nothing else. Webhook
-#      certificates come from cert-manager on either platform, or from a pre-created Secret
-#      with --no-cert-manager.
+#   2. OpenShift issues its own serving certificates for the API, nothing else. The webhook
+#      serving certificate comes from cert-manager where it is installed, and is generated
+#      self-signed otherwise: hack/install.sh detects which, and --cert-manager /
+#      --no-cert-manager force one path.
 #
 # Everything else — CRDs, RBAC, manager, webhook registrations, the VcrGpuCluster, the
 # namespaced VcrGpuProfile, admission and the simulated workload — is the same API on both.
@@ -25,7 +26,8 @@
 #   hack/deploy.sh [--operator-image REF] [--device-plugin-image REF]
 #                  [--frontend-image REF] [--backend-image REF]
 #                  [--namespace NS] [--profile-image REF] [--workload-namespace NS]
-#                  [--smoke-workload] [--skip-scc] [--no-cert-manager] [--dry-run]
+#                  [--smoke-workload] [--skip-scc] [--cert-manager|--no-cert-manager]
+#                  [--dry-run]
 #
 #   --profile-image REF       register one profile in the VcrGpuCluster (optional)
 #   --smoke-workload          deploy a GPU-requesting modelserver and wait for it to be Ready
@@ -68,6 +70,7 @@ while [[ $# -gt 0 ]]; do
     --smoke-workload) smoke=true; shift ;;
     --skip-scc) skip_scc=true; shift ;;
     --no-cert-manager) cert_manager_args=(--no-cert-manager); shift ;;
+    --cert-manager) cert_manager_args=(--cert-manager); shift ;;
     --dry-run) dry_run=true; shift ;;
     -h|--help) sed -n '2,40p' "${BASH_SOURCE[0]}"; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
@@ -127,21 +130,6 @@ if $dry_run; then
   kubectl kustomize "$staged" >/dev/null
   echo "overlay renders; nothing applied (would install on $platform)"
   exit 0
-fi
-
-if [[ ${#cert_manager_args[@]} -eq 0 ]]; then
-  if ! kubectl get crd certificates.cert-manager.io >/dev/null 2>&1; then
-    cat >&2 <<'MSG'
-cert-manager is not installed, so nothing would fill the webhook caBundle and the API server
-would reject every VcrGpuCluster and VcrGpuProfile. Either install it:
-
-  kubectl apply -f https://github.com/cert-manager/cert-manager/releases/latest/download/cert-manager.yaml
-  kubectl -n cert-manager wait --for=condition=Available deploy/cert-manager-cainjector deploy/cert-manager-webhook --timeout=300s
-
-or re-run with --no-cert-manager after publishing the CA yourself (see hack/install.sh).
-MSG
-    exit 1
-  fi
 fi
 
 "$repo_root/hack/install.sh" --overlay "$staged" "${cert_manager_args[@]}"

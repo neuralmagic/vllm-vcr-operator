@@ -30,9 +30,15 @@ translated).
 
 ```bash
 hack/install.sh                       # cert-manager path
-hack/install.sh --no-cert-manager     # pre-created serving certificate
+hack/install.sh --no-cert-manager     # self-signed CA + serving certificate, generated
+hack/install.sh --cert-manager        # require cert-manager; fail when it is absent
 hack/install.sh --with-sample         # also apply config/samples
 ```
+
+Without either flag the certificate mode is detected: cert-manager when its CRDs are
+served, a self-signed pair otherwise. The registrations are HTTPS-only either way, so
+the certificate names the webhook Service's DNS names and its CA is published as
+`caBundle`; only the issuer differs, and nothing renews a self-signed one.
 
 `hack/install.sh` applies the CRD, RBAC, webhook Service, certificate, and manager
 first, waits for the CRD to be `Established` and the manager rollout to complete,

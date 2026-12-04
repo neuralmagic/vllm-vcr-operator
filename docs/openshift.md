@@ -22,7 +22,7 @@ it explicitly.
 
 | Difference | Handling |
 | --- | --- |
-| cert-manager is usually absent | The script generates a self-signed CA and serving certificate, creates the Secret, and installs with `hack/install.sh --no-cert-manager`, which publishes `caBundle` from it. OpenShift's service-ca is not required. |
+| cert-manager is usually absent | The script installs with `hack/install.sh --no-cert-manager`, which generates a self-signed CA and serving certificate, creates the Secret, and publishes its `caBundle`. OpenShift's service-ca is not required. |
 | SCCs restrict Pods | The operator manager runs with no fixed UID (`runAsNonRoot` only) so the namespace's allocated UID range applies. The device-plugin DaemonSet runs under the `privileged` SCC bound to its dedicated ServiceAccount. |
 | SELinux | kubelet's socket is labelled `kubelet_var_lib_t`; the plugin container needs `seLinuxOptions.type: spc_t` to connect to it. The same permission the NVIDIA device plugin needs. The plugin still requests no device, mounts no NVIDIA runtime, and drops every capability. |
 | Fail-closed webhooks are cluster-wide risk | `--admission-namespaces` scopes the namespaced registrations — the Pod mutator and the `VcrGpuProfile` validator — to namespaces labelled `vcr.opendatahub-io/admission=enabled`. The cluster-scoped `VcrGpuCluster` validator is never narrowed: a `namespaceSelector` cannot match a cluster-scoped object, so scoping it would disable the capacity and transition validation instead of restricting it. Use the flag on any cluster not dedicated to tests: with cluster-wide registrations, a stopped operator blocks every Pod creation in the cluster. |

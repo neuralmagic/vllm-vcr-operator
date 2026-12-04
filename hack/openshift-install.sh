@@ -3,10 +3,9 @@
 #
 # OpenShift differs from a plain cluster in three ways this script handles:
 #
-#   1. cert-manager is usually absent. The operator expects a serving-certificate
-#      Secret, so this script generates a self-signed CA + serving certificate,
-#      creates that Secret, and uses `hack/install.sh --no-cert-manager` (which
-#      publishes caBundle from it).
+#   1. cert-manager is usually absent. This script installs with
+#      `hack/install.sh --no-cert-manager`, which generates a self-signed CA and
+#      serving certificate, creates the Secret, and publishes its caBundle.
 #   2. The device-plugin DaemonSet mounts kubelet's device-plugin directory
 #      (hostPath), runs as root, and must be able to connect to kubelet's socket,
 #      which SELinux labels kubelet_var_lib_t. `restricted-v2` rejects all of that,
@@ -164,31 +163,10 @@ fi
   pod-security.kubernetes.io/warn=privileged \
   app.kubernetes.io/name=vllm-vcr-operator --overwrite >/dev/null
 
-# 2. Serving certificate. SANs cover the in-cluster Service name; ca.crt is what
-#    install.sh --no-cert-manager publishes as caBundle.
-if "${kube[@]}" -n "$namespace" get secret "$cert_secret" >/dev/null 2>&1; then
-  echo "reusing existing Secret $namespace/$cert_secret"
-else
-  echo "generating a self-signed webhook serving certificate"
-  workdir="$(mktemp -d)"
-  trap 'rm -rf "$workdir"' EXIT
-  openssl req -x509 -newkey rsa:2048 -nodes -days 730 \
-    -keyout "$workdir/ca.key" -out "$workdir/ca.crt" \
-    -subj "/CN=vllm-vcr-operator-webhook-ca" >/dev/null 2>&1
-  openssl req -newkey rsa:2048 -nodes \
-    -keyout "$workdir/tls.key" -out "$workdir/tls.csr" \
-    -subj "/CN=$webhook_service.$namespace.svc" >/dev/null 2>&1
-  cat >"$workdir/san.cnf" <<EOF
-subjectAltName = DNS:$webhook_service, DNS:$webhook_service.$namespace, DNS:$webhook_service.$namespace.svc, DNS:$webhook_service.$namespace.svc.cluster.local, DNS:localhost, IP:127.0.0.1
-extendedKeyUsage = serverAuth
-EOF
-  openssl x509 -req -in "$workdir/tls.csr" -CA "$workdir/ca.crt" -CAkey "$workdir/ca.key" \
-    -CAcreateserial -days 730 -extfile "$workdir/san.cnf" -out "$workdir/tls.crt" >/dev/null 2>&1
-  "${kube[@]}" -n "$namespace" create secret tls "$cert_secret" \
-    --cert="$workdir/tls.crt" --key="$workdir/tls.key" >/dev/null
-  "${kube[@]}" -n "$namespace" patch secret "$cert_secret" --type merge \
-    -p "{\"data\":{\"ca.crt\":\"$(base64 -w0 "$workdir/ca.crt")\"}}" >/dev/null
-fi
+# 2. Serving certificate: the same self-signed path hack/install.sh uses, so the
+#    two entry points cannot drift on SANs, key usage, or the caBundle they publish.
+#    install.sh reuses the Secret when it already exists.
+echo "webhook serving certificate: self-signed (hack/install.sh --no-cert-manager)"
 
 # 3. SCC binding. Created before the DaemonSet exists: the RoleBinding names the
 #    ServiceAccount, so it applies as soon as the operator creates it.

@@ -156,8 +156,8 @@ runtime injects those downward-API variables so the placeholders actually expand
   kubelet's socket is labelled `kubelet_var_lib_t`. Same requirement as NVIDIA's
   own plugin; the container still requests no device and drops all capabilities.
 - It runs as its own ServiceAccount so that SCC binding applies to it alone.
-- No cert-manager: the install script issues a self-signed serving cert, creates
-  the Secret, and installs with `install.sh --no-cert-manager`.
+- No cert-manager needed: `install.sh` detects it and otherwise issues a
+  self-signed serving cert, creates the Secret, and publishes its `caBundle`.
 - Because a fail-closed Pod webhook is cluster-wide risk, admission can be scoped
   to namespaces labelled `vcr.opendatahub-io/admission=enabled`
   (`hack/openshift-install.sh --admission-namespaces`). Only the namespaced
