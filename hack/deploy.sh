@@ -29,7 +29,13 @@
 #                  [--smoke-workload] [--skip-scc] [--cert-manager|--no-cert-manager]
 #                  [--dry-run]
 #
-#   --profile-image REF       register one profile in the VcrGpuCluster (optional)
+#   --profile-image REF       register one profile in the VcrGpuCluster; repeat for
+#                             several (optional here: a cluster with no profile
+#                             advertises devices and admits nothing)
+#   --node-selector SEL       nodes that advertise synthetic devices, as
+#                             key=value[,key=value] (default: kubernetes.io/os=linux)
+#   --devices-per-node N      synthetic devices per simulation node (default: 8)
+#   --gpu-type TYPE           accelerator type recorded in the profile (default: H200)
 #   --smoke-workload          deploy a GPU-requesting modelserver and wait for it to be Ready
 #   --dry-run                 render everything, apply nothing
 #
@@ -46,7 +52,10 @@ set -euo pipefail
 repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 namespace="vllm-vcr-operator-system"
 workload_namespace="vllm-vcr-simulated"
-profile_image=""
+profile_images=()
+node_selector="kubernetes.io/os=linux"
+devices_per_node=8
+gpu_type=H200
 smoke=false
 skip_scc=false
 cert_manager_args=()
@@ -65,7 +74,10 @@ while [[ $# -gt 0 ]]; do
     --frontend-image) frontend_image="${2:?}"; shift 2 ;;
     --backend-image) backend_image="${2:?}"; shift 2 ;;
     --namespace) namespace="${2:?}"; shift 2 ;;
-    --profile-image) profile_image="${2:?}"; shift 2 ;;
+    --profile-image) profile_images+=("${2:?}"); shift 2 ;;
+    --node-selector) node_selector="${2:?}"; shift 2 ;;
+    --devices-per-node) devices_per_node="${2:?}"; shift 2 ;;
+    --gpu-type) gpu_type="${2:?}"; shift 2 ;;
     --workload-namespace) workload_namespace="${2:?}"; shift 2 ;;
     --smoke-workload) smoke=true; shift ;;
     --skip-scc) skip_scc=true; shift ;;
@@ -143,6 +155,29 @@ if is_openshift && ! $skip_scc; then
 fi
 
 # One cluster-scoped configuration. Without a profile it advertises GPUs and admits nothing.
+# The selector arrives as key=value[,key=value] so one flag carries a whole
+# nodeSelector without a YAML file.
+selector_yaml=""
+IFS=',' read -r -a selector_pairs <<<"$node_selector"
+for pair in "${selector_pairs[@]}"; do
+  [[ -n "$pair" ]] || continue
+  key="${pair%%=*}"
+  value="${pair#*=}"
+  if [[ -z "$key" || "$value" == "$pair" ]]; then
+    echo "--node-selector expects key=value[,key=value]; got $node_selector" >&2
+    exit 2
+  fi
+  selector_yaml+="      ${key}: \"${value}\""$'\n'
+done
+
+profiles_yaml=""
+if [[ ${#profile_images[@]} -gt 0 ]]; then
+  profiles_yaml="  profiles:"$'\n'
+  for image in "${profile_images[@]}"; do
+    profiles_yaml+="    - image: ${image}"$'\n'
+  done
+fi
+
 kubectl apply -f - <<YAML
 apiVersion: vcr.opendatahub-io/v1alpha1
 kind: VcrGpuCluster
@@ -151,10 +186,10 @@ metadata:
 spec:
   simulationNodes:
     nodeSelector:
-      kubernetes.io/os: linux
-  devicesPerNode: 8
-  gpuType: H200
-  $( [[ -n "$profile_image" ]] && printf 'profiles:\n    - image: %s' "$profile_image" )
+$(printf '%s' "$selector_yaml")
+  devicesPerNode: ${devices_per_node}
+  gpuType: ${gpu_type}
+$(printf '%s' "$profiles_yaml")
   runtime:
     frontend:
       requests: {cpu: "500m", memory: 1Gi}
@@ -206,7 +241,7 @@ if ! $smoke; then
   exit 0
 fi
 
-[[ -n "$profile_image" ]] || { echo "--smoke-workload needs --profile-image" >&2; exit 2; }
+[[ ${#profile_images[@]} -gt 0 ]] || { echo "--smoke-workload needs --profile-image" >&2; exit 2; }
 kubectl create namespace "$workload_namespace" --dry-run=client -o yaml | kubectl apply -f -
 kubectl -n "$workload_namespace" apply -f "$repo_root/config/samples/llmd-modelserver-serviceaccount.yaml"
 # The sample asks for a context longer than the recorded per-step budget; the profile is a

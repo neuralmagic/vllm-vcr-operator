@@ -1,0 +1,165 @@
+# Exercises the two actions in .github/actions against a real cluster. Without this the
+# actions would be unverified YAML — the same gap that left the kind acceptance suite
+# never running in Actions.
+#
+# Both jobs are throwaway: kind runs inside the runner and dies with it.
+name: actions selftest
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/actions/**"
+      - ".github/workflows/actions-selftest.yaml"
+      - "hack/action-install.sh"
+      - "hack/select-profile.sh"
+      - "hack/deploy.sh"
+      - "hack/install.sh"
+      - "hack/lib/**"
+      - "config/**"
+  push:
+    branches: [main]
+    paths:
+      - ".github/actions/**"
+      - ".github/workflows/actions-selftest.yaml"
+      - "hack/action-install.sh"
+      - "hack/select-profile.sh"
+      - "hack/deploy.sh"
+      - "hack/install.sh"
+      - "hack/lib/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: actions-selftest-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PROFILE_IMAGE: ghcr.io/neuralmagic/vllm-vcr-profiles:qwen3-0.6b-h200-tp1-bf16-0.1.0
+  PROFILE_ID: qwen3-0.6b-h200-tp1-bf16
+
+jobs:
+  kind-action:
+    name: kind cluster action
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: vcr
+        uses: ./.github/actions/kind-cluster
+        with:
+          nodes: "2"
+          image-tag: v0.3.1
+          profiles: ${{ env.PROFILE_IMAGE }}
+          namespace: vllm-vcr-simulated
+          profile: ${{ env.PROFILE_ID }}
+
+      - name: the action reported what it installed
+        run: |
+          set -euo pipefail
+          echo "kubeconfig=${{ steps.vcr.outputs.kubeconfig }}"
+          echo "namespace=${{ steps.vcr.outputs.namespace }}"
+          echo "profile-id=${{ steps.vcr.outputs.profile-id }}"
+          echo "profile-digest=${{ steps.vcr.outputs.profile-digest }}"
+          [[ -n "${{ steps.vcr.outputs.kubeconfig }}" ]] || { echo "no kubeconfig output" >&2; exit 1; }
+          [[ "${{ steps.vcr.outputs.profile-id }}" == "$PROFILE_ID" ]] || { echo "wrong profile id" >&2; exit 1; }
+          [[ "${{ steps.vcr.outputs.profile-digest }}" == sha256:* ]] || { echo "no profile digest" >&2; exit 1; }
+
+      # Admission is the reason the operator exists: an unchanged GPU-requesting workload
+      # must come out pinned to the profile and carrying the simulated runtime.
+      - name: an unchanged GPU workload is admitted and translated
+        run: |
+          set -euo pipefail
+          # The workload's own ServiceAccount first: the Pod cannot be created without it,
+          # and this test is about what admission does to an otherwise untouched manifest.
+          kubectl -n vllm-vcr-simulated apply -f config/samples/llmd-modelserver-serviceaccount.yaml
+          sed 's/--max-model-len=32768/--max-model-len=8192/' \
+            config/samples/llmd-modelserver-deployment.yaml |
+            kubectl -n vllm-vcr-simulated apply -f -
+
+          for _ in $(seq 1 30); do
+            pod="$(kubectl -n vllm-vcr-simulated get pods -l llm-d.ai/model=qwen3-0-6b \
+              -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || true)"
+            [[ -n "$pod" ]] && break
+            sleep 2
+          done
+          [[ -n "${pod:-}" ]] || { echo "no workload Pod was created" >&2; exit 1; }
+
+          profile_annotation="$(kubectl -n vllm-vcr-simulated get pod "$pod" \
+            -o jsonpath='{.metadata.annotations.vcr\.opendatahub-io/profile}')"
+          [[ "$profile_annotation" == "$PROFILE_ID" ]] ||
+            { echo "Pod profile annotation = '$profile_annotation', want '$PROFILE_ID'" >&2; exit 1; }
+
+          provisioner="$(kubectl -n vllm-vcr-simulated get pod "$pod" \
+            -o jsonpath='{.spec.initContainers[?(@.name=="vcr-profile-provisioner")].image}')"
+          case "$provisioner" in
+            *"@sha256:"*) ;;
+            *) echo "provisioner image is not digest-pinned: '$provisioner'" >&2; exit 1 ;;
+          esac
+
+          containers="$(kubectl -n vllm-vcr-simulated get pod "$pod" -o jsonpath='{.spec.containers[*].name}')"
+          echo "containers: $containers"
+          [[ "$containers" == *vllm-frontend* && "$containers" == *vllm-vcr-backend* ]] ||
+            { echo "the simulated runtime was not injected" >&2; exit 1; }
+
+  existing-cluster-action:
+    name: existing cluster action
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      # A cluster this job did not install the operator into: the action under test is the
+      # one that takes an existing kubeconfig. kind stands in for somebody else's cluster.
+      - name: create a cluster
+        run: |
+          set -euo pipefail
+          curl -fsSL -o "$RUNNER_TEMP/kind" https://kind.sigs.k8s.io/dl/v0.33.0/kind-linux-amd64
+          sudo install -m 0755 "$RUNNER_TEMP/kind" /usr/local/bin/kind
+          kind create cluster --name existing --wait 180s
+          kind export kubeconfig --name existing --kubeconfig "$RUNNER_TEMP/existing.kubeconfig"
+          echo "KUBECONFIG=$RUNNER_TEMP/existing.kubeconfig" >>"$GITHUB_ENV"
+
+      - id: vcr
+        uses: ./.github/actions/install-operator
+        with:
+          platform: kubernetes
+          profiles: ${{ env.PROFILE_IMAGE }}
+          namespace: ai-e2e
+          profile: ${{ env.PROFILE_ID }}
+          # The default tag is "latest", so this also asserts the default path.
+
+      - name: the selection resolved in the namespace
+        run: |
+          set -euo pipefail
+          kubectl -n ai-e2e get vgp selection -o yaml
+          [[ "${{ steps.vcr.outputs.namespace }}" == "ai-e2e" ]] || { echo "wrong namespace output" >&2; exit 1; }
+          [[ "${{ steps.vcr.outputs.profile-digest }}" == sha256:* ]] || { echo "no digest output" >&2; exit 1; }
+
+      # A second selection in one namespace is an ambiguity, so it must be refused.
+      - name: a second selection in the same namespace is rejected
+        run: |
+          set -euo pipefail
+          cat <<'YAML' >"$RUNNER_TEMP/second.yaml"
+          apiVersion: vcr.opendatahub-io/v1alpha1
+          kind: VcrGpuProfile
+          metadata:
+            name: second
+            namespace: ai-e2e
+          spec:
+            profile: dummy
+          YAML
+          if kubectl apply -f "$RUNNER_TEMP/second.yaml"; then
+            echo "a second VcrGpuProfile in one namespace was accepted" >&2
+            exit 1
+          fi
+
+      - name: zero profiles are rejected
+        run: |
+          set -euo pipefail
+          if ./hack/action-install.sh --profiles "" --verify-only; then
+            echo "an empty profile list was accepted" >&2
+            exit 1
+          fi

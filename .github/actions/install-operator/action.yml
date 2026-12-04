@@ -1,0 +1,172 @@
+name: install vllm-vcr operator
+description: >
+  Install the vllm-vcr operator into a Kubernetes or OpenShift cluster, register one or
+  more recorded profiles, and pin one of them to a namespace. Fails unless the installed
+  operator is actually usable: manager ready, both admission registrations carrying a
+  caBundle, nodes advertising synthetic devices, every catalog profile resolved, and the
+  selection Ready.
+
+inputs:
+  platform:
+    description: kubernetes or openshift. openshift also binds the privileged SCC the device plugin needs.
+    required: false
+    default: kubernetes
+  image-tag:
+    description: Release tag the four operator images are pulled from. "latest" follows the newest release.
+    required: false
+    default: latest
+  operator-image:
+    description: Override the manager image reference (default ghcr.io/neuralmagic/vllm-vcr-operator:<image-tag>).
+    required: false
+    default: ""
+  device-plugin-image:
+    description: Override the device-plugin image reference.
+    required: false
+    default: ""
+  frontend-image:
+    description: Override the frontend image reference (the CPU vLLM image with vcr-supervisor).
+    required: false
+    default: ""
+  backend-image:
+    description: Override the simulator image reference (default the pinned vllm-vcr release).
+    required: false
+    default: ""
+  profiles:
+    description: >
+      Comma-separated profile image references to register in the cluster. At least one is
+      required; an environment with none advertises GPUs and rejects every workload.
+    required: true
+    default: ""
+  namespace:
+    description: Namespace to create and pin a profile to. Omit to install without a selection.
+    required: false
+    default: ""
+  profile:
+    description: Catalog profile id for the selection. Required only when the catalog offers more than one.
+    required: false
+    default: ""
+  simulation-node-selector:
+    description: Nodes that advertise synthetic devices, as key=value[,key=value].
+    required: false
+    default: kubernetes.io/os=linux
+  devices-per-node:
+    description: Synthetic devices advertised per simulation node.
+    required: false
+    default: "8"
+  gpu-type:
+    description: Accelerator type the environment simulates (participates in profile selection).
+    required: false
+    default: H200
+  cert-manager:
+    description: auto (use it when its CRDs are served), always, or never (self-signed certificate).
+    required: false
+    default: auto
+  kubeconfig-context:
+    description: kubectl context to use. Omit to use the current one.
+    required: false
+    default: ""
+  verify-only:
+    description: Skip the install and only verify an existing one.
+    required: false
+    default: "false"
+
+outputs:
+  operator-namespace:
+    description: Namespace the operator was installed into.
+    value: ${{ steps.install.outputs.operator-namespace }}
+  namespace:
+    description: Namespace the profile was pinned to, when one was requested.
+    value: ${{ steps.install.outputs.namespace }}
+  profile-id:
+    description: Catalog profile id the namespace is pinned to.
+    value: ${{ steps.install.outputs.profile-id }}
+  profile-digest:
+    description: Digest of the pinned profile image.
+    value: ${{ steps.install.outputs.profile-digest }}
+
+runs:
+  using: composite
+  steps:
+    - name: install yq
+      shell: bash
+      run: |
+        set -euo pipefail
+        if command -v yq >/dev/null && yq --version 2>/dev/null | grep -q mikefarah; then
+          exit 0
+        fi
+        version=v4.54.3
+        curl -fsSL -o "$RUNNER_TEMP/yq" \
+          "https://github.com/mikefarah/yq/releases/download/${version}/yq_linux_amd64"
+        sudo install -m 0755 "$RUNNER_TEMP/yq" /usr/local/bin/yq
+        yq --version
+
+    - name: select the context
+      shell: bash
+      env:
+        CONTEXT: ${{ inputs.kubeconfig-context }}
+      run: |
+        set -euo pipefail
+        if [[ -n "$CONTEXT" ]]; then
+          kubectl config use-context "$CONTEXT"
+        fi
+        kubectl cluster-info >/dev/null || { echo "no reachable cluster for the current kubeconfig" >&2; exit 1; }
+        kubectl version >/dev/null 2>&1 || true
+
+    - id: install
+      name: install and verify
+      shell: bash
+      env:
+        PLATFORM: ${{ inputs.platform }}
+        IMAGE_TAG: ${{ inputs.image-tag }}
+        OPERATOR_IMAGE: ${{ inputs.operator-image }}
+        DEVICE_PLUGIN_IMAGE: ${{ inputs.device-plugin-image }}
+        FRONTEND_IMAGE: ${{ inputs.frontend-image }}
+        BACKEND_IMAGE: ${{ inputs.backend-image }}
+        PROFILES: ${{ inputs.profiles }}
+        NAMESPACE: ${{ inputs.namespace }}
+        PROFILE: ${{ inputs.profile }}
+        NODE_SELECTOR: ${{ inputs.simulation-node-selector }}
+        DEVICES_PER_NODE: ${{ inputs.devices-per-node }}
+        GPU_TYPE: ${{ inputs.gpu-type }}
+        CERT_MANAGER: ${{ inputs.cert-manager }}
+        VERIFY_ONLY: ${{ inputs.verify-only }}
+      run: |
+        set -euo pipefail
+        # The action ships with the repository, so its scripts are next to it: no second
+        # checkout, and the scripts are the same ones a human runs locally.
+        repo_root="$(cd "$GITHUB_ACTION_PATH/../../.." && pwd)"
+        args=(
+          --platform "$PLATFORM"
+          --image-tag "$IMAGE_TAG"
+          --profiles "$PROFILES"
+          --node-selector "$NODE_SELECTOR"
+          --devices-per-node "$DEVICES_PER_NODE"
+          --gpu-type "$GPU_TYPE"
+          --cert-manager "$CERT_MANAGER"
+        )
+        [[ -n "$OPERATOR_IMAGE" ]] && args+=(--operator-image "$OPERATOR_IMAGE")
+        [[ -n "$DEVICE_PLUGIN_IMAGE" ]] && args+=(--device-plugin-image "$DEVICE_PLUGIN_IMAGE")
+        [[ -n "$FRONTEND_IMAGE" ]] && args+=(--frontend-image "$FRONTEND_IMAGE")
+        [[ -n "$BACKEND_IMAGE" ]] && args+=(--backend-image "$BACKEND_IMAGE")
+        [[ -n "$NAMESPACE" ]] && args+=(--namespace "$NAMESPACE")
+        [[ -n "$PROFILE" ]] && args+=(--profile "$PROFILE")
+        [[ "$VERIFY_ONLY" == "true" ]] && args+=(--verify-only)
+        "$repo_root/hack/action-install.sh" "${args[@]}"
+
+    - name: diagnostics
+      if: failure()
+      shell: bash
+      run: |
+        set -uo pipefail
+        {
+          echo "## vllm-vcr operator state"
+          echo '### pods'
+          kubectl get pods -A -o wide || true
+          echo '### operator namespace events'
+          kubectl -n vllm-vcr-operator-system get events --sort-by=.lastTimestamp || true
+          echo '### VcrGpuCluster'
+          kubectl get vgc default -o yaml || true
+          echo '### nodes'
+          kubectl get nodes -o wide || true
+        } >>"$GITHUB_STEP_SUMMARY" 2>/dev/null
+        kubectl get vgc default -o yaml >&2 || true

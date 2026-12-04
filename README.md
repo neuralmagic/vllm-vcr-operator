@@ -109,6 +109,7 @@ images you built or the release images from this repository's release workflow.
 | [`docs/spikes/real-stack-validation.md`](docs/spikes/real-stack-validation.md) | Real frontend + simulator evidence, metrics inventory, defects it exposed |
 | [`docs/spikes/llm-d-router-integration.md`](docs/spikes/llm-d-router-integration.md) | llm-d-router integration and prefix-locality measurements |
 | [`docs/operations.md`](docs/operations.md) | Install, configuration, node preparation, device plugin behavior, capacity exhaustion, diagnostics, cleanup |
+| [`docs/github-actions.md`](docs/github-actions.md) | Install the operator and pin a profile from a workflow, on kind or an existing cluster |
 | [`docs/capability-matrix.md`](docs/capability-matrix.md) | Supported, unverified, and rejected serving capabilities |
 | [`docs/settings-policy.md`](docs/settings-policy.md) | Every vLLM 0.33.0 setting the operator accepts, translates, or rejects, with rationale and rejection examples |
 | [`docs/profile-contract.md`](docs/profile-contract.md) | What a profile image is, how to build and publish one, and the private-registry flow |

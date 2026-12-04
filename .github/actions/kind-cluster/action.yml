@@ -1,0 +1,164 @@
+name: kind cluster with vllm-vcr
+description: >
+  Create a kind cluster, install the vllm-vcr operator into it, register the supplied
+  profiles and pin one to a namespace. The cluster lives in the job's runner and is
+  discarded with it; nothing outside the runner is touched.
+
+inputs:
+  nodes:
+    description: Number of kind nodes. One is enough to run a simulation; more make node placement observable.
+    required: false
+    default: "1"
+  kind-version:
+    description: kind release to install on the runner (not on ubuntu-latest by default).
+    required: false
+    default: v0.33.0
+  cluster-name:
+    description: kind cluster name.
+    required: false
+    default: vcr-e2e
+  image-tag:
+    required: false
+    default: latest
+  operator-image:
+    required: false
+    default: ""
+  device-plugin-image:
+    required: false
+    default: ""
+  frontend-image:
+    required: false
+    default: ""
+  backend-image:
+    required: false
+    default: ""
+  profiles:
+    description: Comma-separated profile image references. At least one is required.
+    required: true
+    default: ""
+  namespace:
+    required: false
+    default: ""
+  profile:
+    required: false
+    default: ""
+  simulation-node-selector:
+    required: false
+    default: kubernetes.io/os=linux
+  devices-per-node:
+    required: false
+    default: "8"
+  gpu-type:
+    required: false
+    default: H200
+
+outputs:
+  kubeconfig:
+    description: Path to the kubeconfig of the created cluster.
+    value: ${{ steps.export.outputs.kubeconfig }}
+  cluster-name:
+    description: Name of the created kind cluster.
+    value: ${{ inputs.cluster-name }}
+  namespace:
+    value: ${{ steps.install.outputs.namespace }}
+  profile-id:
+    value: ${{ steps.install.outputs.profile-id }}
+  profile-digest:
+    value: ${{ steps.install.outputs.profile-digest }}
+
+runs:
+  using: composite
+  steps:
+    - name: install kind
+      shell: bash
+      env:
+        KIND_VERSION: ${{ inputs.kind-version }}
+      run: |
+        set -euo pipefail
+        if command -v kind >/dev/null && [[ "$(kind version | awk '{print $2}')" == "$KIND_VERSION" ]]; then
+          exit 0
+        fi
+        curl -fsSL -o "$RUNNER_TEMP/kind" \
+          "https://kind.sigs.k8s.io/dl/${KIND_VERSION}/kind-linux-amd64"
+        sudo install -m 0755 "$RUNNER_TEMP/kind" /usr/local/bin/kind
+        kind version
+
+    - name: create the cluster
+      shell: bash
+      env:
+        NODES: ${{ inputs.nodes }}
+        CLUSTER: ${{ inputs.cluster-name }}
+      run: |
+        set -euo pipefail
+        if ! [[ "$NODES" =~ ^[1-9][0-9]*$ ]]; then
+          echo "nodes must be a positive integer, got '$NODES'" >&2
+          exit 2
+        fi
+        config="$RUNNER_TEMP/kind-config.yaml"
+        {
+          echo "kind: Cluster"
+          echo "apiVersion: kind.x-k8s.io/v1alpha4"
+          echo "nodes:"
+          echo "  - role: control-plane"
+          for ((i = 1; i < NODES; i++)); do
+            echo "  - role: worker"
+          done
+        } >"$config"
+        kind create cluster --name "$CLUSTER" --config "$config" --wait 180s
+        kubectl get nodes -o wide
+
+    - id: export
+      name: export the kubeconfig
+      shell: bash
+      env:
+        CLUSTER: ${{ inputs.cluster-name }}
+      run: |
+        set -euo pipefail
+        kubeconfig="$RUNNER_TEMP/kind-$CLUSTER.kubeconfig"
+        kind export kubeconfig --name "$CLUSTER" --kubeconfig "$kubeconfig"
+        echo "KUBECONFIG=$kubeconfig" >>"$GITHUB_ENV"
+        echo "kubeconfig=$kubeconfig" >>"$GITHUB_OUTPUT"
+        kubectl cluster-info
+
+    - id: install
+      name: install and verify
+      shell: bash
+      env:
+        IMAGE_TAG: ${{ inputs.image-tag }}
+        OPERATOR_IMAGE: ${{ inputs.operator-image }}
+        DEVICE_PLUGIN_IMAGE: ${{ inputs.device-plugin-image }}
+        FRONTEND_IMAGE: ${{ inputs.frontend-image }}
+        BACKEND_IMAGE: ${{ inputs.backend-image }}
+        PROFILES: ${{ inputs.profiles }}
+        NAMESPACE: ${{ inputs.namespace }}
+        PROFILE: ${{ inputs.profile }}
+        NODE_SELECTOR: ${{ inputs.simulation-node-selector }}
+        DEVICES_PER_NODE: ${{ inputs.devices-per-node }}
+        GPU_TYPE: ${{ inputs.gpu-type }}
+      run: |
+        set -euo pipefail
+        repo_root="$(cd "$GITHUB_ACTION_PATH/../../.." && pwd)"
+        args=(
+          --platform kubernetes
+          --image-tag "$IMAGE_TAG"
+          --profiles "$PROFILES"
+          --node-selector "$NODE_SELECTOR"
+          --devices-per-node "$DEVICES_PER_NODE"
+          --gpu-type "$GPU_TYPE"
+        )
+        [[ -n "$OPERATOR_IMAGE" ]] && args+=(--operator-image "$OPERATOR_IMAGE")
+        [[ -n "$DEVICE_PLUGIN_IMAGE" ]] && args+=(--device-plugin-image "$DEVICE_PLUGIN_IMAGE")
+        [[ -n "$FRONTEND_IMAGE" ]] && args+=(--frontend-image "$FRONTEND_IMAGE")
+        [[ -n "$BACKEND_IMAGE" ]] && args+=(--backend-image "$BACKEND_IMAGE")
+        [[ -n "$NAMESPACE" ]] && args+=(--namespace "$NAMESPACE")
+        [[ -n "$PROFILE" ]] && args+=(--profile "$PROFILE")
+        "$repo_root/hack/action-install.sh" "${args[@]}"
+
+    - name: diagnostics
+      if: failure()
+      shell: bash
+      run: |
+        set -uo pipefail
+        kubectl get pods -A -o wide >&2 || true
+        kubectl -n vllm-vcr-operator-system get events --sort-by=.lastTimestamp >&2 || true
+        kubectl get vgc default -o yaml >&2 || true
