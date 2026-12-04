@@ -15,10 +15,9 @@ permissions:
 
 env:
   PROFILES: ghcr.io/neuralmagic/vllm-vcr-profiles:qwen3-0.6b-h200-tp1-bf16-0.1.0
-  # `uses:` accepts a tag or a *full* commit SHA; a shortened SHA is rejected with
-  # "the provided ref is the shortened version of a commit SHA", which this test learned
-  # the hard way on its first run.
-  VCR_ACTION_REF: a45556e130ff56214a3ad6638077cdf5ca310748
+  # The ref a consumer writes: a release tag. (`uses:` also accepts a *full* commit SHA
+  # but not an abbreviated one.) Bump this when a release lands.
+  VCR_ACTION_REF: v0.3.2
 
 jobs:
   kind-cluster-action-by-ref:
@@ -27,10 +26,10 @@ jobs:
     timeout-minutes: 45
     steps:
       - id: vcr
-        uses: neuralmagic/vllm-vcr-operator/.github/actions/kind-cluster@a45556e130ff56214a3ad6638077cdf5ca310748
+        uses: neuralmagic/vllm-vcr-operator/.github/actions/kind-cluster@v0.3.2
         with:
           nodes: "1"
-          image-tag: v0.3.1
+          image-tag: v0.3.2
           profiles: ${{ env.PROFILES }}
           namespace: consumer-e2e
 
@@ -62,7 +61,7 @@ jobs:
           echo "KUBECONFIG=$RUNNER_TEMP/consumer.kubeconfig" >>"$GITHUB_ENV"
 
       - id: vcr
-        uses: neuralmagic/vllm-vcr-operator/.github/actions/install-operator@a45556e130ff56214a3ad6638077cdf5ca310748
+        uses: neuralmagic/vllm-vcr-operator/.github/actions/install-operator@v0.3.2
         with:
           profiles: ${{ env.PROFILES }}
           namespace: consumer-ai
