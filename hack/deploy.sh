@@ -170,6 +170,37 @@ YAML
 echo "waiting for the VcrGpuCluster to publish its catalog"
 kubectl wait --for=condition=Ready vgc/default --timeout=300s
 
+# Ready does not mean the catalog is usable: profile resolution runs per profile, so
+# an environment can be Ready while an image that does not resolve leaves a catalog
+# entry without a digest — and admission then rejects workloads one at a time with
+# that registry error. Wait for the digests, and fail here with the registry's own
+# message when one profile cannot be used at all.
+deadline=$((SECONDS + 180))
+while :; do
+  unusable=""
+  pending=""
+  while IFS=$'\t' read -r image digest message; do
+    [[ -n "$image" ]] || continue
+    if [[ -n "$message" ]]; then
+      unusable+="  $image: $message"$'\n'
+    elif [[ -z "$digest" ]]; then
+      pending+="$image "
+    fi
+  done < <(kubectl get vgc/default -o json 2>/dev/null |
+    yq eval '.status.profiles[]? | [.image, (.digest // ""), (.message // "")] | join("\t")' -)
+  if [[ -n "$unusable" ]]; then
+    echo "the VcrGpuCluster has a profile it cannot use:" >&2
+    printf '%s' "$unusable" >&2
+    exit 1
+  fi
+  [[ -z "$pending" ]] && break
+  if ((SECONDS >= deadline)); then
+    echo "profiles still have no resolved digest after 180s: $pending" >&2
+    exit 1
+  fi
+  sleep 2
+done
+
 if ! $smoke; then
   echo "installed. Add --profile-image REF --smoke-workload to admit a workload end to end."
   exit 0
