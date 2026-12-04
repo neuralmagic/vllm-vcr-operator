@@ -35,8 +35,12 @@ generate_self_signed_cert() {
   mkdir -p "$dir"
   # The CA is long-lived; the serving certificate is renewed by re-running the
   # install, because nothing here is a certificate controller.
+  # The CA states its own constraints: basicConstraints and keyUsage are what a
+  # strict verifier reads to decide that this certificate may sign others.
   "$openssl_bin" req -x509 -newkey rsa:2048 -nodes -days 3650 \
     -keyout "$dir/ca.key" -out "$dir/ca.crt" \
+    -addext "basicConstraints=critical,CA:TRUE" \
+    -addext "keyUsage=critical,keyCertSign,cRLSign" \
     -subj "/CN=vllm-vcr-operator-webhook-ca" >/dev/null 2>&1
 
   "$openssl_bin" req -newkey rsa:2048 -nodes \
@@ -45,6 +49,7 @@ generate_self_signed_cert() {
 
   cat >"$dir/san.cnf" <<EOF
 subjectAltName = DNS:$service, DNS:$service.$namespace, DNS:$service.$namespace.svc, DNS:$service.$namespace.svc.cluster.local, IP:127.0.0.1
+basicConstraints = critical,CA:FALSE
 extendedKeyUsage = serverAuth
 keyUsage = digitalSignature, keyEncipherment
 EOF

@@ -10,6 +10,7 @@
 package certgen
 
 import (
+	"crypto"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
@@ -151,11 +152,11 @@ func TestCertificateGenerationIsRepeatable(t *testing.T) {
 	if firstLeaf.SerialNumber.Cmp(secondLeaf.SerialNumber) == 0 {
 		t.Error("two generations produced the same serial number")
 	}
-	firstKey, err := x509.MarshalPKIXPublicKey(firstPair.PrivateKey.(interface{ Public() any }).Public())
+	firstKey, err := x509.MarshalPKIXPublicKey(firstPair.PrivateKey.(crypto.Signer).Public())
 	if err != nil {
 		t.Fatalf("marshal first public key: %v", err)
 	}
-	secondKey, err := x509.MarshalPKIXPublicKey(secondPair.PrivateKey.(interface{ Public() any }).Public())
+	secondKey, err := x509.MarshalPKIXPublicKey(secondPair.PrivateKey.(crypto.Signer).Public())
 	if err != nil {
 		t.Fatalf("marshal second public key: %v", err)
 	}
